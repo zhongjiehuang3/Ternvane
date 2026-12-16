@@ -1,0 +1,18 @@
+[Unit]
+Description=Read and parse one public Ternvane catalog
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -I -B /opt/ternvane-index/current/publish_index.py
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+RuntimeMaxSec=22
+MemoryMax=96M
+CPUQuota=65%
+Nice=10
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+InaccessiblePaths=-/etc/investment -/etc/ternvane -/var/lib/application-cluster -/var/lib/investment -/var/lib/ternvane

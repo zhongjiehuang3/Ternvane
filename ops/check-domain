@@ -1,0 +1,47 @@
+#!/bin/bash
+# Read-only checks for the two individual HTTPS frontends and public DNS.
+set -euo pipefail
+name=ternvane.zhongjiehuang.com
+legacy=www.zhongjiehuang.com
+addresses=("${NODE1_ADDRESS:?Set NODE1_ADDRESS}" "${NODE2_ADDRESS:?Set NODE2_ADDRESS}")
+[[ "${addresses[0]}" != "${addresses[1]}" ]]
+request=(curl --noproxy '*' --silent --show-error --fail --connect-timeout 6 --max-time 25)
+check_redirect() {
+  local actual
+  actual=$("${request[@]}" --resolve "$1" -o /dev/null -w '%{http_code} %{redirect_url}' "$2")
+  [[ "$actual" = "308 $3" ]] || { echo "Unexpected response for $2 on $1: $actual" >&2; exit 1; }
+}
+for i in 0 1; do
+  ip=${addresses[$i]}
+  node=$((i+1))
+  echo "Checking HTTPS on node $node"
+  check_redirect "$name:80:$ip" "http://$name/test?q=1" "https://$name/test?q=1"
+  check_redirect "$legacy:443:$ip" "https://$legacy/ternvane" "https://$name/"
+  check_redirect "$legacy:443:$ip" "https://$legacy/ternvane/" "https://$name/"
+  check_redirect "$legacy:443:$ip" "https://$legacy/ternvane/api/health?q=a%20b&n=1" "https://$name/api/health?q=a%20b&n=1"
+  resolve="$name:443:$ip"
+  "${request[@]}" --resolve "$resolve" "https://$name/" | grep '<title>UK Employment Radar</title>'
+  "${request[@]}" --resolve "$resolve" "https://$name/api/health" | python3 -c '
+import json, sys
+h = json.load(sys.stdin)
+assert h["status"] == "ok" and h["database"] == "MySQL" and str(h["node"]) == sys.argv[1], h
+print(h)
+' "$node"
+  for route in assets/radar.js assets/radar.css assets/vendor/echarts.min.js api/overview api/quality; do
+    status=$("${request[@]}" --resolve "$resolve" -o /dev/null -w '%{http_code}' "https://$name/$route")
+    [[ "$status" = 200 ]] || { echo "Unexpected HTTP $status for $route" >&2; exit 1; }
+  done
+done
+python3 - "$name" "${addresses[@]}" <<'PY'
+import socket, sys
+try:
+    resolved = {entry[4][0] for entry in socket.getaddrinfo(sys.argv[1], 443, socket.AF_INET)}
+except socket.gaierror as exc:
+    sys.exit(f"HTTPS verified on both nodes. Local DNS failed for {sys.argv[1]}: {exc}")
+expected = set(sys.argv[2:])
+if resolved != expected:
+    sys.exit(f"DNS returned {resolved}, expected {expected}")
+print("Both DNS addresses resolved")
+PY
+"${request[@]}" "https://$name/api/health"
+echo

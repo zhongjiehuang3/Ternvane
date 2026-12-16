@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+# One-time migration for the original long-running worker only.
+if [[ -f /etc/systemd/system/ternvane-sync.timer || -f "$(dirname "$0")/ternvane-sync.timer" ]]; then
+ echo "Use update-worker for a timer-managed catalog worker." >&2
+ exit 2
+fi
+stage=$(realpath "${1:?verified catalog build required}")
+[[ $stage == /opt/ternvane-source/releases/rel-???????? ]]
+cd "$stage"
+test -s classes/uk/employment/radar/source/Official.class
+unit=/etc/systemd/system/ternvane-sync.service
+test -e "$unit"
+diff -q "$unit" <(grep -v RADAR_DISTRIBUTE_INDEX ops/ternvane-sync.service)
+base=/opt/ternvane
+test -d "$base/worker" && test ! -L "$base/worker"
+exec 9>/run/ternvane-release.lock
+flock -n 9
+query() {
+ mysql --defaults-file=/etc/ternvane/client.cnf --no-login-paths -N -B ternvane -e "SELECT (SELECT COUNT(*) FROM data_sync_runs WHERE status='RUNNING')+(SELECT COUNT(*) FROM admin_commands WHERE command_status IN ('RUNNING','QUEUED'))"
+}
+test "$(query)" = 0
+systemctl is-active --quiet ternvane-sync.service
+mkdir -p "$base/releases"
+saved="$base/releases/$(date -u +%Y%m%dT%H%M%S)-before-catalog"
+test ! -e "$saved" && test ! -e worker.next
+cp -ap "$base/worker" worker.next
+install -m 0640 -o root -g ternvane classes/uk/employment/radar/source/Official*.class worker.next/WEB-INF/classes/uk/employment/radar/source/
+cp -p "$unit" before.service
+printf "%s\n" "$saved" > previous
+test "$(query)" = 0
+rollback(){
+ trap - ERR
+ set +e
+ systemctl stop ternvane-sync.service
+ if test -d "$saved"; then
+  if test -d "$base/worker"; then mv -T "$base/worker" "$stage/failed"; fi
+  mv -T "$saved" "$base/worker"
+ fi
+ cp -p before.service "$unit"
+ systemctl daemon-reload
+ systemctl start ternvane-sync.service
+ echo "Worker reverted" >&2
+ exit 1
+}
+trap rollback ERR
+systemctl stop ternvane-sync.service
+mv -T "$base/worker" "$saved"
+mv -T "$stage/worker.next" "$base/worker"
+install -m 0644 -o root -g root ops/ternvane-sync.service "$unit"
+systemctl daemon-reload
+systemctl start ternvane-sync.service
+sleep 6
+systemctl is-active ternvane-sync.service
+test "$(systemctl show ternvane-sync.service -p NRestarts --value)" = 0
+curl -fsS --max-time 8 http://127.0.0.1:882/ternvane/api/health
+echo
+trap - ERR
+echo "Previous: $saved"

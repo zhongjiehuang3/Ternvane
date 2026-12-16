@@ -1,0 +1,59 @@
+#!/bin/bash
+# Server 2, root only. Install a verified application package without touching Tomcat.
+set -eu -o pipefail
+umask 027
+[[ $EUID -eq 0 && $# -eq 2 && $2 =~ ^[0-9a-f]{64}$ ]] ||
+    { echo 'Usage: update-worker /path/to/ternvane.war expected_sha256' >&2; exit 2; }
+war=$(realpath "$1")
+echo "$2  $war" | sha256sum -c -
+test -r /etc/ternvane/worker.properties
+base=/opt/ternvane
+install -d -m 0755 "$base" "$base/releases"
+exec 9>/run/ternvane-release.lock
+flock -n 9
+stage=$(mktemp -d "$base/.worker.XXXXXXXX")
+timer=ternvane-sync.timer
+service=ternvane-sync.service
+resume=0
+finish() {
+    if [[ -d "$stage" ]]; then rm -r -- "$stage"; fi
+    if (( resume )); then systemctl start "$timer"; fi
+}
+trap finish EXIT
+unzip -q "$war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -x 'WEB-INF/lib/sqlite-jdbc-*' -d "$stage"
+test -s "$stage/WEB-INF/classes/uk/employment/radar/RadarMain.class"
+chown -R root:ternvane "$stage"
+find "$stage" -type d -exec chmod 0750 {} +
+find "$stage" -type f -exec chmod 0640 {} +
+# A long Type=oneshot import stays in 'activating' for its whole run.
+# Pause future checks only. Never terminate an active import to update its classes.
+if systemctl is-active --quiet "$timer"; then
+    resume=1
+    systemctl stop "$timer"
+fi
+state=$(systemctl show "$service" -p ActiveState --value)
+if [[ $state != inactive && $state != failed ]]; then
+    echo "Worker is $state. Retry after the current job or check finishes." >&2
+    exit 3
+fi
+if [[ -e /etc/systemd/system/ternvane-sync.timer ]]; then
+    javap -classpath "$stage/WEB-INF/classes" uk.employment.radar.service.Scheduler | grep -F 'runOnce()' >/dev/null ||
+        { echo 'Expected a worker with on-demand scheduling support.' >&2; exit 3; }
+fi
+count=$(mysql --defaults-file=/etc/ternvane/client.cnf --no-login-paths -N -B ternvane -e \
+    "SELECT (SELECT COUNT(*) FROM data_sync_runs WHERE status='RUNNING')+(SELECT COUNT(*) FROM admin_commands WHERE command_status='RUNNING')+(1-IS_FREE_LOCK('employment_radar_ingest_v1'))")
+if [[ $count != 0 ]]; then echo 'A job is running. Defer this update.' >&2; exit 3; fi
+old="$base/releases/$(date -u +%Y%m%dT%H%M%SZ)-worker"
+if [[ -d "$base/worker" ]]; then mv "$base/worker" "$old"; fi
+if ! mv "$stage" "$base/worker"; then
+    if [[ -d "$old" ]]; then mv "$old" "$base/worker"; fi
+    exit 1
+fi
+cd /var/lib/ternvane
+if ! runuser -u ternvane -- env RADAR_CONFIG=/etc/ternvane/worker.properties \
+  java -Xms32m -Xmx384m -XX:+UseSerialGC -cp "$base/worker/WEB-INF/classes:$base/worker/WEB-INF/lib/*" uk.employment.radar.RadarMain init; then
+    mv "$base/worker" "$old.failed"
+    if [[ -d "$old" ]]; then mv "$old" "$base/worker"; fi
+    exit 1
+fi
+rm -f /run/ternvane-sync/next

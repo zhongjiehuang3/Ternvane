@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="data:,">
+  <title>UK Employment Radar</title>
+  <link rel="stylesheet" href="assets/radar.css?v=1">
+  <script defer src="assets/vendor/echarts.min.js"></script>
+  <script type="module" src="assets/radar.js?v=1"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to analysis</a>
+  <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+    <a class="identity" href="#/overview">
+      <span class="radar-mark" aria-hidden="true"><i></i></span>
+      <span class="brand"><strong>Employment Radar</strong><span>UNITED KINGDOM</span></span>
+    </a>
+    <nav id="navigation"></nav>
+    <div class="sidebar-foot">
+      <a href="#/quality" class="source-indicator"><i class="signal"></i><span><strong>Official data only</strong><small id="sidebar-status">Connecting to data</small></span><span aria-hidden="true">›</span></a>
+    </div>
+  </aside>
+  <button type="button" id="nav-overlay" class="nav-overlay" aria-label="Close navigation" hidden></button>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumbs">
+        <button type="button" class="icon-button menu-trigger" id="mobile-menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
+        <span class="breadcrumb-root">Workspace</span><span class="separator">/</span><strong id="breadcrumb">Market Overview</strong>
+      </div>
+      <div class="topbar-actions">
+        <a class="data-pulse" href="#/quality" id="data-pulse"><i class="signal"></i><span>Loading data status</span></a>
+        <button class="icon-button" id="theme-toggle" type="button" title="Switch appearance" aria-label="Switch appearance"></button>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <section class="page-heading">
+        <div><h1 id="page-title">Market Overview</h1><p id="page-description">Monitor the UK sponsor register and explore officially disclosed company data.</p></div>
+        <div class="heading-actions" id="heading-actions"></div>
+      </section>
+      <section id="filters" class="filters" aria-label="Analysis filters" hidden></section>
+      <div id="filter-notice" aria-live="polite"></div>
+      <section id="dashboard" class="dashboard" aria-live="polite">
+        <div class="loading"><i class="spinner"></i><strong>Loading the latest validated snapshot</strong></div>
+      </section>
+      <footer class="workspace-footer"><span>UK Employment Radar</span><a href="#/quality">Sources and methodology</a><a href="#/settings">System settings</a></footer>
+    </main>
+  </div>
+  <div id="announcer" role="status" class="sr-only"></div>
+</body>
+</html>

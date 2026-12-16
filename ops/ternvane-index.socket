@@ -1,0 +1,11 @@
+[Unit]
+Description=Ternvane official catalog reader
+[Socket]
+ListenStream=/run/ternvane-index.sock
+SocketUser=www-data
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=true
+[Install]
+WantedBy=sockets.target

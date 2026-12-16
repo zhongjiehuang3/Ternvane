@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu -o pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/radar-test-XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cp=target/ternvane/WEB-INF/classes:target/ternvane/WEB-INF/lib/\*
+javac -cp "$cp" -d "$tmp" ops/RegisterLoadTest.java
+java -Xmx384m -XX:+UseSerialGC -cp "$tmp:$cp" uk.employment.radar.RegisterLoadTest "$1" "$tmp"

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Only restore to an empty, explicitly named test/recovery schema.
+set -eu -o pipefail
+if [[ $# != 3 || ! $3 =~ ^ternvane_restore_[a-zA-Z0-9_]+$ ]]; then
+  echo "Usage: restore-backup /path/ternvane-YYYY-MM-DD.sql.gz /path/restore.cnf ternvane_restore_new" >&2
+  exit 2
+fi
+dump=$(realpath "$1")
+config=$(realpath "$2")
+db=$3
+cd "$(dirname "$dump")"
+sha256sum --check "$(basename "$dump").sha256"
+gzip -t "$dump"
+client=(mysql --defaults-file="$config" --no-login-paths --default-character-set=utf8mb4)
+test "$("${client[@]}" --batch --skip-column-names "$db" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()")" = 0
+gzip -dc "$dump" | "${client[@]}" "$db"
+"${client[@]}" "$db" -e 'SELECT published_on,rows_count,roster_count,a_skilled_count FROM sponsor_snapshots WHERE valid=1 ORDER BY published_on DESC LIMIT 1'

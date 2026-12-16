@@ -1,0 +1,57 @@
+UK Employment Radar | 2026-12-12 | Europe/London
+JUnit | temporary databases
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.036 s -- in uk.employment.radar.EvidenceTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.530 s -- in uk.employment.radar.PipelineTest
+Import and rollback | isolated full-register test, not live observations
+TEST Outcome[changed=true, rows=142627, detail=First observed baseline. Entry and exit totals are unavailable.]
+TEST Outcome[changed=true, rows=142628, detail=Validated register snapshot and changes applied]
+PASS full-scale isolated import, delta and rollback
+Independent recount and comparison against production HTTPS after raw file cleanup
+overview 0.066 seconds
+Recounted {'rows_count': 142628, 'roster_count': 127538, 'skilled_count': 122187, 'a_skilled_count': 122052} raw eligible rows 122597
+Current linked, distinct numbers 85050 84625
+salary?limit=100 2.528 seconds
+salary?threshold=70000 2.418 seconds
+quality 1.107 seconds
+dates 0.358 seconds
+Verified retained archive hashes 3 source metadata records 9
+replay?date=2014-01-01&exact=1 0.155 seconds
+industry 1.593 seconds
+ranking 0.843 seconds
+company/8591 0.244 seconds
+reports 0.096 seconds
+PASS {'cohort': 122052, 'matched': 85050, 'legal_entities': 84625, 'review': 14343, 'conflicting': 169} {'reporting': 1384, 'financial': 1381, 'employees': 1017, 'wages': 53} over 17 rated 53
+Public dashboard | Chrome | 14 routes
+overview 4 canvases 1559ms
+sponsorship 2 canvases 756ms
+geographic 3 canvases 2683ms
+industry 6 canvases 1882ms
+salary 8 canvases 2208ms
+financial 8 canvases 3167ms
+growth 5 canvases 2021ms
+risks 4 canvases 4827ms
+ranking 5 canvases 1663ms
+companies 1 canvases 622ms
+replay 3 canvases 6886ms
+daily 1 canvases 633ms
+quality 5 canvases 939ms
+settings 0 canvases 558ms
+PASS fourteen navigation modules
+Public dashboard | Chrome | interactions
+overview 4 canvases 805ms
+Theme, zoom, PNG and CSV passed
+salary 8 canvases 1271ms
+Wage filter 17 -> 12
+ranking 5 canvases 946ms
+Custom weights 53 rated
+companies 1 canvases 286ms
+Watchlist, comparison and drill-through passed
+companies 1 canvases 274ms
+replay 3 canvases 6596ms
+overview 4 canvases 426ms
+PASS search, missing snapshot, narrow layout and browser error checks
+Public dashboard | Chrome | charts
+PASS pan and fullscreen
+PASS two town selections. Matching organisations 38157
+PASS two sic selections. Matching organisations 10209
+PASS multi-SIC groups including Unknown 702

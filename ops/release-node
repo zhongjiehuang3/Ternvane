@@ -1,0 +1,64 @@
+#!/bin/bash
+# Run as root on ONE of the two existing Tomcat hosts with a staged WAR.
+set -euo pipefail
+umask 027
+[[ $EUID -eq 0 && $# -eq 3 && "$1" =~ ^(881|882)$ && "$3" =~ ^[a-f0-9]{64}$ ]] ||
+    { echo 'Usage: release-node <881|882> <stage-directory> <expected-sha256>' >&2; exit 2; }
+port=$1
+dir=$(realpath "$2")
+sha=$3
+apps=/var/lib/tomcat/webapps
+domain=ternvane.zhongjiehuang.com
+backup=/opt/ternvane/releases/$(date -u +%Y%m%dT%H%M%SZ)-previous
+exec 9>/run/ternvane-release.lock
+flock -n 9
+cd "$dir"
+echo "$sha  ternvane.war" | sha256sum -c -
+unzip -tq ternvane.war
+test -d "$apps"
+test -r /var/lib/application-cluster/app-config/ternvane.properties
+systemctl is-active --quiet tomcat
+systemctl is-active --quiet nginx
+nginx -t
+install -d -m 0750 "$backup"
+prepared=$(mktemp -d /var/lib/tomcat/ternvane-release.XXXXXX)
+install -m 0640 -g tomcat ternvane.war "$prepared/ternvane.war"
+unzip -q "$prepared/ternvane.war" -d "$prepared/ternvane"
+test -s "$prepared/ternvane/WEB-INF/web.xml"
+test -s "$prepared/ternvane/index.html"
+mkdir -p "$prepared/ternvane/META-INF"
+touch -r "$prepared/ternvane.war" "$prepared/ternvane/META-INF/war-tracker"
+chown -R root:tomcat "$prepared/ternvane"
+find "$prepared/ternvane" -type d -exec chmod 0750 {} +
+find "$prepared/ternvane" -type f -exec chmod 0640 {} +
+if [[ -e "$apps/ternvane.war" ]]; then mv "$apps/ternvane.war" "$backup/"; fi
+if [[ -e "$apps/ternvane" ]]; then mv "$apps/ternvane" "$backup/"; fi
+recover() {
+    trap - ERR
+    echo 'Restoring previous Tomcat application' >&2
+    for f in ternvane ternvane.war; do
+        if [[ -e "$apps/$f" ]]; then mv "$apps/$f" "$backup/$f.failed"; fi
+        if [[ -e "$backup/$f" ]]; then mv "$backup/$f" "$apps/"; fi
+    done
+    systemctl restart tomcat
+    exit 1
+}
+trap recover ERR
+mv "$prepared/ternvane" "$prepared/ternvane.war" "$apps/"
+rmdir "$prepared"
+systemctl restart tomcat
+health="http://127.0.0.1:$port/ternvane/api/health"
+ok=0
+for i in $(seq 1 120); do
+    if curl --max-time 6 -fs "$health" | grep -q '"database":"MySQL"'; then ok=1; break; fi
+    sleep 2
+done
+test "$ok" -eq 1
+curl -fsS --max-time 20 "$health"
+echo
+curl -fsS --max-time 45 "http://127.0.0.1:$port/ternvane/api/overview" | grep -q '"available":true'
+curl -fsS --max-time 20 --noproxy '*' --resolve "$domain:443:127.0.0.1" \
+    "https://$domain/api/health" | grep -Fq '"database":"MySQL"'
+trap - ERR
+echo "Active on port $port. Previous files are in $backup."
+

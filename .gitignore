@@ -1,0 +1,6 @@
+.runtime/
+target/
+data/
+.env
+*.local.properties
+.DS_Store

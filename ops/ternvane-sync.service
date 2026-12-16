@@ -1,0 +1,30 @@
+[Unit]
+Description=UK Employment Radar official data synchronizer
+Wants=network-online.target
+After=network-online.target mysql.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+RuntimeDirectory=ternvane-sync
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+User=ternvane
+Group=ternvane
+WorkingDirectory=/var/lib/ternvane
+Environment=RADAR_CONFIG=/etc/ternvane/worker.properties
+Environment=RADAR_DISTRIBUTE_INDEX=1
+Environment=TZ=Europe/London
+ExecCondition=/opt/ternvane/ops/ternvane-due
+ExecStart=/usr/bin/java -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Xms32m -Xmx384m -cp /opt/ternvane/worker/WEB-INF/classes:/opt/ternvane/worker/WEB-INF/lib/* uk.employment.radar.RadarMain once /run/ternvane-sync/next
+TimeoutStopSec=100
+Nice=12
+CPUQuota=85%
+MemoryHigh=455M
+MemoryMax=600M
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ternvane

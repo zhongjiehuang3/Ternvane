@@ -1,0 +1,34 @@
+#!/bin/bash
+# ExecCondition: 0 runs the scheduler, 1 means there is no work for it.
+# Java owns the schedule, timezone, slot checks, command processing and all writes.
+set -u
+next=${RUNTIME_DIRECTORY:?}/next
+if ! state=$(/usr/bin/timeout 8 /usr/bin/mysql --defaults-file=/etc/ternvane/client.cnf \
+        --no-login-paths --connect-timeout=4 --batch --skip-column-names ternvane <<'SQL'
+SELECT CASE
+  WHEN IS_FREE_LOCK('employment_radar_ingest_v1') = 0 THEN 'BUSY'
+  WHEN EXISTS (SELECT 1 FROM admin_commands WHERE command_status='QUEUED'
+               OR (command_status='RUNNING' AND queued_at < DATE_FORMAT(UTC_TIMESTAMP() - INTERVAL 5 MINUTE, '%Y-%m-%dT%H:%i:%sZ')))
+    OR EXISTS (SELECT 1 FROM data_sync_runs WHERE status='RUNNING') THEN 'WORK'
+  ELSE 'IDLE'
+END;
+SQL
+); then
+    # The Java worker has its own JDBC connection and trust store.
+    echo 'Queue probe failed. Checking work through the Java scheduler.' >&2
+    exit 0
+fi
+case "$state" in
+    BUSY) exit 1 ;;
+    WORK) exit 0 ;;
+    IDLE) ;;
+    *) echo 'Unexpected queue probe response. Checking through Java.' >&2; exit 0 ;;
+esac
+
+# The hint lives in /run. Re-evaluate after a reboot, deployment, clock rollback or config change.
+if [[ -f "$next" && "$next" -nt "$RADAR_CONFIG" && "$next" -nt "$0" ]] &&
+    read -r wake < "$next" && [[ $wake =~ ^(0|[1-9][0-9]{0,16})$ ]] &&
+    written=$(/usr/bin/stat -c %Y "$next") && (( written <= EPOCHSECONDS && EPOCHSECONDS < wake )); then
+    exit 1
+fi
+exit 0

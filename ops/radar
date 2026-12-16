@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+app=${RADAR_WEBAPP:-target/ternvane}
+if [ ! -d "$app/WEB-INF/classes" ]; then
+  printf '%s\n' 'Build the web application with ./mvnw package first.' >&2
+  exit 2
+fi
+if [ "${1:-}" = serve ] && [ ! -f target/local/jakarta.annotation-api-3.0.0.jar ]; then
+  ./mvnw -q dependency:copy -Dartifact=org.apache.tomcat.embed:tomcat-embed-core:11.0.27 -DoutputDirectory=target/local
+  ./mvnw -q dependency:copy -Dartifact=jakarta.annotation:jakarta.annotation-api:3.0.0 -DoutputDirectory=target/local
+fi
+exec java -XX:+UseSerialGC -Xms48m -Xmx"${RADAR_HEAP:-512m}" -cp "$app/WEB-INF/classes:$app/WEB-INF/lib/*:target/local/*" uk.employment.radar.RadarMain "$@"

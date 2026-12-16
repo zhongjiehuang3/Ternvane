@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+[ "${RENEWED_LINEAGE:-}" = /etc/letsencrypt/live/ternvane.zhongjiehuang.com ] || exit 0
+systemctl is-active --quiet nginx.service || exit 0
+/usr/sbin/nginx -t -c /etc/nginx/nginx.conf
+systemctl reload nginx.service
