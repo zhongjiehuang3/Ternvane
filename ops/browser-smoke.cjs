@@ -4,7 +4,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 const base = (process.argv[2]||'http://127.0.0.1:8765/ternvane/').replace(/\/?$/, '/')
 const sections=['overview','sponsorship','geographic','industry','salary','financial','growth','risks','ranking','companies','replay','daily','quality','settings']
 async function run() {
-  const browser=await chromium.launch({channel:'chrome',headless:true})
+  const browser=await chromium.launch({...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'}),headless:true})
   const errors=[]
   try {
     const view=await browser.newContext({viewport:{width:1440,height:970},reducedMotion:'reduce'})
@@ -30,6 +30,25 @@ async function run() {
       await page.waitForTimeout(120)
       const count=await page.locator('canvas').count()
       console.log(name,count+' canvases',Date.now()-start+'ms')
+    }
+    await fresh()
+    await page.goto(base+'#/overview')
+    await loaded()
+    const language=page.locator('[data-language]').first()
+    assert.equal(await page.locator('html').getAttribute('lang'),'en-GB')
+    await language.click()
+    await page.waitForSelector('html[lang="zh-CN"]')
+    await loaded()
+    assert.equal(await page.locator('h1').innerText(),'市场总览')
+    assert.equal(new URL(page.url()).hash,'#/overview')
+    await language.click()
+    await page.waitForSelector('html[lang="en-GB"]')
+    await loaded()
+    assert.equal(await page.locator('h1').innerText(),'Market Overview')
+    if (process.argv.includes('--language-only')) {
+      assert.deepEqual(errors,[])
+      console.log('PASS English and Chinese navigation')
+      return
     }
     if (!process.argv.includes('--interactions-only')) {
       for (const name of sections) {

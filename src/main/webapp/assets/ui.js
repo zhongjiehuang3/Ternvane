@@ -1,3 +1,4 @@
+import { uiText, locale } from "./language.js";
 export const $ = (selector, root = document) => root.querySelector(selector)
 export const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector))
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
@@ -7,16 +8,16 @@ export const asJson = (value, fallback = {}) => {
   catch { return fallback }
 }
 export const known = value => value !== null && value !== undefined && value !== '' && Number.isFinite(+value)
-const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
-const compact = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 })
+const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
+const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
 export const fmt = value => known(value) ? number.format(value) : '—'
 export const short = value => known(value) ? compact.format(value) : '—'
 export const money = value => known(value) ? '£' + fmt(Math.round(value)) : '—'
-export const pct = value => known(value) ? (+value * 100).toLocaleString('en-GB', { maximumFractionDigits: 3 }) + '%' : '—'
+export const pct = value => known(value) ? (+value * 100).toLocaleString(locale, { maximumFractionDigits: 3 }) + '%' : '—'
 export const ratio = (value, total) => known(value) && +total > 0 ? pct(value / total) : '—'
-export const date = value => value ? new Date(String(value).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : '—'
-export const time = value => value ? new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '—'
-export const words = value => String(value ?? 'Unknown').toLowerCase().replaceAll('_', ' ').replace(/(^| )\w/g, c => c.toUpperCase())
+export const date = value => value ? new Date(String(value).slice(0, 10) + 'T12:00:00Z').toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : '—'
+export const time = value => value ? new Date(value).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '—'
+export const words = value => uiText(String(value ?? "Unknown").toLowerCase().replaceAll('_', ' ').replace(/(^| )\w/g, c => c.toUpperCase()))
 const paths = {
   overview: 'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
   sponsorship: 'M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z M8 12l3 3 5-6',
@@ -52,19 +53,19 @@ export const metric = (title, value, detail, glyph, accent = false) => `<div cla
 export const metrics = (...values) => `<div class="metrics">${values.join('')}</div>`
 export const grid = (body, kind = '') => `<div class="grid ${kind}">${body}</div>`
 export const notice = (text, style = '') => `<div class="notice ${style}">${esc(text)}</div>`
-export const empty = (message = 'No observations available for this selection.', title = 'No Data') =>
-  `<div class="empty">${icon('empty')}<strong>${esc(title)}</strong><span>${esc(message)}</span></div>`
+export const empty = (message = uiText("No observations available for this selection."), title = uiText("No Data")) =>
+  `<div class="empty">${icon('empty')}<strong>${esc(title)}</strong><span>${esc(uiText(message))}</span></div>`
 export const card = (title, subtitle, body, tools = '') => `<section class="card"><div class="card-head"><div><h2>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>${tools}</div>${body}</section>`
 export const plot = (id, title, subtitle, size = '') => card(title, subtitle,
   `<div class="chart-window"><div class="plot ${size}" id="plot-${id}" role="figure" aria-label="${esc(title)}"></div></div>`,
-  `<div class="card-tools">${iconButton('zoom-out','Zoom out','minus')}${iconButton('zoom-in','Zoom in. Drag to pan.','plus')}${iconButton('png','Download chart as PNG','download')}${iconButton('full','Toggle fullscreen','full')}</div>`)
+  `<div class="card-tools">${iconButton('zoom-out',uiText("Zoom out"),'minus')}${iconButton('zoom-in',uiText("Zoom in. Drag to pan."),'plus')}${iconButton('png',uiText("Download chart as PNG"),'download')}${iconButton('full',uiText("Toggle fullscreen"),'full')}</div>`)
 export const external = (url, label) => /^https:\/\/[a-z0-9.-]+\//i.test(url ?? '') ?
   `<a class="data-link" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(label)} ${icon('link')}</a>` : '—'
 export const company = row => `<a href="#/company/${Number(row.org_id ?? row.id)}" class="company-name">${esc(row.name)}</a>`
 export const stamp = (text, kind = '') => `<span class="stamp ${kind}">${esc(text)}</span>`
 export const fields = values => `<dl class="detail-grid">${Object.entries(values).map(([key,value]) =>
-  `<div><dt>${esc(key)}</dt><dd>${esc(value || '—')}</dd></div>`).join('')}</dl>`
-export const table = (columns, rows, missing = 'No matching records.') => {
+  `<div><dt>${esc(uiText(key))}</dt><dd>${esc(value || '—')}</dd></div>`).join('')}</dl>`
+export const table = (columns, rows, missing = uiText("No matching records.")) => {
   if (!rows?.length) return empty(missing)
   return `<div class="data-table-wrap"><table class="data-table"><thead><tr>${columns.map(([title,,numeric]) =>
     `<th class="${numeric ? 'num' : ''}">${esc(title)}</th>`).join('')}</tr></thead><tbody>${rows.map(row =>
@@ -74,9 +75,9 @@ export const table = (columns, rows, missing = 'No matching records.') => {
 export const pagination = (data, count = data.total) => {
   const page = data.page || 1
   const pages = Math.ceil(count / data.limit) || 1
-  return `<div class="table-footer"><span>${fmt(count)} records · Page ${fmt(page)} of ${fmt(pages)}</span><div class="pagination">
-    <button type="button" data-do="prev" class="button" ${page <= 1 ? 'disabled':''}>Previous</button>
-    <button type="button" data-do="next" class="button" ${page >= pages ? 'disabled':''}>Next</button></div></div>`
+  return `<div class="table-footer"><span>${fmt(count)} ${uiText("records · Page")} ${fmt(page)} ${uiText("of")} ${fmt(pages)}</span><div class="pagination">
+    <button type="button" data-do="prev" class="button" ${page <= 1 ? 'disabled':''}>${uiText("Previous")}</button>
+    <button type="button" data-do="next" class="button" ${page >= pages ? 'disabled':''}>${uiText("Next")}</button></div></div>`
 }
 export const option = (value, label, active) => `<option value="${esc(value)}" ${String(value) === String(active) ? 'selected' : ''}>${esc(label)}</option>`
 export const select = (key, values, active, label) => `<select class="field-input" aria-label="${esc(label ?? key)}" data-field="${key}">${values.map(([id,title]) => option(id,title,active)).join('')}</select>`

@@ -1,3 +1,4 @@
+import { uiText } from "./language.js";
 import { $, esc, fmt, short, known, pct, empty, saveFile } from './ui.js'
 
 const live = new Map()
@@ -19,7 +20,7 @@ const cartesian = (multiple,extra = {}) => ({
   legend:multiple ? legend() : undefined,
   dataZoom:[{type:'inside',filterMode:'none',zoomOnMouseWheel:'ctrl',moveOnMouseMove:true, preventDefaultMouseMove:false}]
 })
-export const historyMessage = 'A second validated observation is needed for this history.'
+export const historyMessage = uiText("A second validated observation is needed for this history.")
 export function dispose() {
   for (const view of live.values()) {
     view.observer.disconnect()
@@ -27,7 +28,7 @@ export function dispose() {
   }
   live.clear()
 }
-export function noPlot(id, reason = 'No comparable observations in this selection.') {
+export function noPlot(id, reason = uiText("No comparable observations in this selection.")) {
   const el = $('#plot-' + id)
   if (!el) return
   el.classList.add('empty')
@@ -213,7 +214,7 @@ export function calendar(id,rows) {
     calendar:{range:[start.toISOString().slice(0,10),end],cellSize:['auto','auto'],left:43,right:16,top:44,bottom:28,
       dayLabel:{color:css('muted')},monthLabel:{color:css('muted')},yearLabel:{show:false},
       itemStyle:{color:css('panel-alt'),borderColor:css('panel'),borderWidth:2}},
-    tooltip:{formatter:p=>p.value[0]+' · '+fmt(p.value[1])+' entries and exits'},
+    tooltip:{formatter:p=>p.value[0]+' · '+fmt(p.value[1])+` ${uiText("entries and exits")}`},
     visualMap:{min:0,max:Math.max(1,...data.map(d=>d[1])),show:false,inRange:{color:[css('panel-hover'),css('accent')]}},
     series:[{type:'heatmap',coordinateSystem:'calendar',data}]
   },p=>{location.hash='/replay/'+p.value[0]})
@@ -221,7 +222,7 @@ export function calendar(id,rows) {
 export function radar(id,rows,labels) {
   const complete=rows.filter(row=>row.dimensions)
   const comparable=labels.filter(key=>complete.every(row=>known(row.dimensions[key])))
-  if (comparable.length<3 || !complete.length) return noPlot(id,'Three shared disclosed dimensions are needed for a radar chart.')
+  if (comparable.length<3 || !complete.length) return noPlot(id,uiText("Three shared disclosed dimensions are needed for a radar chart."))
   draw(id,{
     legend:{...legend(),formatter:name=>name.slice(0,29)},
     radar:{radius:'61%',center:['50%','55%'],axisName:{color:css('muted'),fontSize:10},splitArea:{show:false},splitLine:{lineStyle:{color:css('line')}},

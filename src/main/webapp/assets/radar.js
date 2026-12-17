@@ -1,3 +1,6 @@
+import { uiText, setupLanguage } from "./language.js";
+
+setupLanguage();
 import { $, $$, esc, fmt, money, date, words, asJson, icon, button, select, table, notice, empty, saveFile } from './ui.js'
 import { dispose, chartAction } from './charts.js'
 import { overview, sponsorship, geographic, industry, replay } from './market.js'
@@ -6,24 +9,24 @@ import { companies, profile, comparison } from './explorer.js'
 import { quality, daily, settings } from './operations.js'
 
 const modules={
-  overview:['Market Overview','Track the UK sponsor register and the evidence behind employer research.',overview],
-  sponsorship:['Sponsorship Intelligence','Follow observed entries, absences, rating changes and route transitions.',sponsorship],
-  geographic:['Geographic Intelligence','Explore towns and counties as recorded by the Home Office.',geographic],
-  industry:['Industry Intelligence','Explore all industry groups using Companies House SIC codes.',industry],
-  salary:['Salary Intelligence','Prioritise employer research using comparable annual wage disclosures.',salary],
-  financial:['Financial Intelligence','Explore reported figures and their reporting periods.',financial],
-  growth:['Growth Intelligence','Compare consecutive annual disclosures under consistent reporting conditions.',growth],
-  risks:['Risk Intelligence','Inspect public signals and the records behind them.',risks],
-  ranking:['Employer Ranking','Adjust the weights and compare eligible employers within coverage tiers.',ranking],
-  companies:['Company Explorer','Find registered and non-company sponsors, track organisations and compare disclosures.',companies],
-  replay:['Historical Replay','Reconstruct the register and known company evidence at each observation.',replay],
-  daily:['Daily Intelligence','Review the daily statistical briefing and its source records.',daily],
-  quality:['Data Quality','Inspect source availability, file integrity, processing and disclosure coverage.',quality],
-  settings:['System Settings','Review the scheduler, run manual checks and inspect the methodology.',settings],
-  company:['Company Profile','Sponsor history, identity evidence and financial reports.',profile],
-  compare:['Company Comparison','Compare up to four employers from your selection.',comparison]
+  overview:[uiText("Market Overview"),uiText("Track the UK sponsor register and the evidence behind employer research."),overview],
+  sponsorship:[uiText("Sponsorship Intelligence"),uiText("Follow observed entries, absences, rating changes and route transitions."),sponsorship],
+  geographic:[uiText("Geographic Intelligence"),uiText("Explore towns and counties as recorded by the Home Office."),geographic],
+  industry:[uiText("Industry Intelligence"),uiText("Explore all industry groups using Companies House SIC codes."),industry],
+  salary:[uiText("Salary Intelligence"),uiText("Prioritise employer research using comparable annual wage disclosures."),salary],
+  financial:[uiText("Financial Intelligence"),uiText("Explore reported figures and their reporting periods."),financial],
+  growth:[uiText("Growth Intelligence"),uiText("Compare consecutive annual disclosures under consistent reporting conditions."),growth],
+  risks:[uiText("Risk Intelligence"),uiText("Inspect public signals and the records behind them."),risks],
+  ranking:[uiText("Employer Ranking"),uiText("Adjust the weights and compare eligible employers within coverage tiers."),ranking],
+  companies:[uiText("Company Explorer"),uiText("Find registered and non-company sponsors, track organisations and compare disclosures."),companies],
+  replay:[uiText("Historical Replay"),uiText("Reconstruct the register and known company evidence at each observation."),replay],
+  daily:[uiText("Daily Intelligence"),uiText("Review the daily statistical briefing and its source records."),daily],
+  quality:[uiText("Data Quality"),uiText("Inspect source availability, file integrity, processing and disclosure coverage."),quality],
+  settings:[uiText("System Settings"),uiText("Review the scheduler, run manual checks and inspect the methodology."),settings],
+  company:[uiText("Company Profile"),uiText("Sponsor history, identity evidence and financial reports."),profile],
+  compare:[uiText("Company Comparison"),uiText("Compare up to four employers from your selection."),comparison]
 }
-const sections={overview:'Market',salary:'Employer analysis',companies:'Research',quality:'System'}
+const sections={overview:uiText("Market"),salary:uiText("Employer analysis"),companies:uiText("Research"),quality:uiText("System")}
 const initial=asJson(localStorage.getItem('radar-preferences'))
 const viewer=localStorage.getItem('radar-key') || Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')
 localStorage.setItem('radar-key',viewer)
@@ -103,8 +106,11 @@ async function request(path,signal,postBody=null) {
   if(path==='admin')headers['X-Radar-Admin']=operator
   const response=await fetch('api/'+path,{headers,signal,method:postBody?'POST':'GET',body:postBody?JSON.stringify(postBody):undefined})
   let result
-  try {result=await response.json()}catch(e){if(signal?.aborted)throw e;throw new Error('The application returned HTTP '+response.status)}
-  if (!response.ok) throw new Error(result.error||'The request failed.')
+  try {result=await response.json()}catch(e){if(signal?.aborted)throw e;throw new Error(`${uiText("The application returned HTTP")} `+response.status)}
+  if (!response.ok) {
+    const message = typeof result?.error === 'string' && result.error || "The request failed."
+    throw new Error(message.split(' · ').map(uiText).join(' · '))
+  }
   return result
 }
 function get(path,extra={},signal) {
@@ -113,14 +119,14 @@ function get(path,extra={},signal) {
 }
 function compareButton(item) {
   const picked=state.compare.includes(+item.id)
-  return `<button type="button" class="button ${picked?'selected':''}" data-compare="${item.id}" aria-pressed="${picked}">${picked?'✓ Selected':'+ Compare'}</button>`
+  return `<button type="button" class="button ${picked?'selected':''}" data-compare="${item.id}" aria-pressed="${picked}">${picked?uiText("✓ Selected"):uiText("+ Compare")}</button>`
 }
 function thresholdControl() {
-  return `<div class="control-panel"><label for="salary-range">Annual wage threshold</label>
+  return `<div class="control-panel"><label for="salary-range">${uiText("Annual wage threshold")}</label>
     <input class="threshold" id="salary-range" type="range" min="5000" max="200000" step="100" data-field="threshold" value="${state.threshold}">
-    <output class="control-value" id="salary-value">${money(state.threshold)}</output>${button('reset-pay','Reset','replay')}</div>`
+    <output class="control-value" id="salary-value">${money(state.threshold)}</output>${button('reset-pay',uiText("Reset"),'replay')}</div>`
 }
-const filterNames={town:'City',county:'County',sic:'Industry'}
+const filterNames={town:uiText("City"),county:uiText("County"),sic:uiText("Industry")}
 function filter(key,raw) {
   const value=String(raw)
   if(!state[key].includes(value))state[key].push(value)
@@ -146,24 +152,24 @@ function filterBar() {
   panel.hidden=['company','compare','quality','daily','settings'].includes(route)
   if(panel.hidden) {
     panel.innerHTML=''
-    notice.innerHTML=state.date&&['compare','company'].includes(route)?`<div class="filter-tags">As of ${date(state.date)} ${button('latest','Latest','replay')}</div>`:''
+    notice.innerHTML=state.date&&['compare','company'].includes(route)?`<div class="filter-tags">${uiText("As of")} ${date(state.date)} ${button('latest',uiText("Latest"),'replay')}</div>`:''
     return
   }
-  panel.innerHTML=`<div class="filter-prefix">${icon('filter')}Filters</div>`+
-    (route==='ranking'?'':select('scope',[['a','A-rated Skilled Worker'],['skilled','All Skilled Worker'],['all','All sponsor routes']],state.scope,'Sponsor route'))+
+  panel.innerHTML=`<div class="filter-prefix">${icon('filter')}${uiText("Filters")}</div>`+
+    (route==='ranking'?'':select('scope',[['a',uiText("A-rated Skilled Worker")],['skilled',uiText("All Skilled Worker")],['all',uiText("All sponsor routes")]],state.scope,uiText("Sponsor route")))+
     Object.entries(filterNames).map(([key,name])=>`<details class="filter-item" data-filter="${key}"><summary class="button">${name}${state[key].length?' · '+state[key].length:''} ${icon('down')}</summary>
-      <div class="select-panel"><input type="search" class="field-input" placeholder="Find ${name.toLowerCase()}" aria-label="Find ${name}"><ul></ul>
-      <div class="inline-actions">${button('filter-apply','Apply','check','primary')}${button('filter-clear','Clear')}</div></div></details>`).join('')+
-    select('range',[[7,'7 days'],[30,'30 days'],[90,'90 days'],[180,'180 days'],[365,'365 days'],[0,'All history']],state.range,'Time range')+
-    `<div class="filters-end">${route!=='replay'?`<label class="asof">As of <input class="field-input" aria-label="As of date" type="date" max="${meta.today}" value="${state.date||meta.latest?.published_on||''}" data-field="date"></label>`:''}
-      ${button('clear-filters','Reset','replay')}</div>`
+      <div class="select-panel"><input type="search" class="field-input" placeholder="${uiText("Find")} ${name.toLowerCase()}" aria-label="${uiText("Find")} ${name}"><ul></ul>
+      <div class="inline-actions">${button('filter-apply',uiText("Apply"),'check','primary')}${button('filter-clear',uiText("Clear"))}</div></div></details>`).join('')+
+    select('range',[[7,uiText("7 days")],[30,uiText("30 days")],[90,uiText("90 days")],[180,uiText("180 days")],[365,uiText("365 days")],[0,uiText("All history")]],state.range,uiText("Time range"))+
+    `<div class="filters-end">${route!=='replay'?`<label class="asof">${uiText("As of")} <input class="field-input" aria-label="${uiText("As of date")}" type="date" max="${meta.today}" value="${state.date||meta.latest?.published_on||''}" data-field="date"></label>`:''}
+      ${button('clear-filters',uiText("Reset"),'replay')}</div>`
   const tags=[]
   for (const key of Object.keys(filterNames)) {
     for (const value of state[key]) tags.push(`<button class="filter-tag" data-omit="${key}" data-item="${esc(value)}">${filterNames[key]} · ${esc(value)} ×</button>`)
   }
-  if(state.q) tags.push(`<button class="filter-tag" data-do="clear-query">Search · ${esc(state.q)} ×</button>`)
-  if(state.date)tags.push(`<button class="filter-tag" data-do="latest">As of ${date(state.date)} ×</button>`)
-  if(state.multi)tags.push('<button class="filter-tag" data-do="primary">Multiple SIC codes ×</button>')
+  if(state.q) tags.push(`<button class="filter-tag" data-do="clear-query">${uiText("Search ·")} ${esc(state.q)} ×</button>`)
+  if(state.date)tags.push(`<button class="filter-tag" data-do="latest">${uiText("As of")} ${date(state.date)} ×</button>`)
+  if(state.multi)tags.push(`<button class="filter-tag" data-do="primary">${uiText("Multiple SIC codes ×")}</button>`)
   notice.innerHTML=tags.length?`<div class="filter-tags">${tags.join('')}</div>`:''
   for(const picker of $$('.filter-item')) {
     const key=picker.dataset.filter
@@ -177,14 +183,14 @@ function filterBar() {
       list.innerHTML=visible.map(row=>{
         const value=row.code??row.place
         return `<li><label><input type="checkbox" value="${esc(value)}" ${checked.has(value)?'checked':''}>${esc((row.code?value+' · ':'')+row.label)} (${fmt(row.population)})</label></li>`
-      }).join('')||'<li class="content-pad">No matching groups</li>'
+      }).join('')||`<li class="content-pad">${uiText("No matching groups")}</li>`
     }
     picker.addEventListener('toggle',async()=>{
       if(!picker.open)return
       $$('.filter-item').forEach(other=>{if(other!==picker)other.open=false})
       const wanted=state.date||'latest'
       if (wanted!==filterDate) {
-        list.innerHTML='<li class="content-pad">Loading available groups…</li>'
+        list.innerHTML=`<li class="content-pad">${uiText("Loading available groups…")}</li>`
         try {
           options=await request('options?date='+encodeURIComponent(state.date))
           filterDate=wanted
@@ -200,7 +206,7 @@ function filterBar() {
 }
 function heading() {
   const [title,description]=modules[route]
-  document.title=title+' · UK Employment Radar'
+  document.title=title+` ${uiText("· UK Employment Radar")}`
   for (const el of $$('.nav-link')) {
     if(el.dataset.route===route || (['company','compare'].includes(route)&&el.dataset.route==='companies'))el.setAttribute('aria-current','page')
     else el.removeAttribute('aria-current')
@@ -208,17 +214,17 @@ function heading() {
   $('#breadcrumb').textContent=title
   $('#page-title').textContent=title
   $('#page-description').textContent=description
-  const comparison=state.compare.length?`<a class="button selected" href="#/compare">${icon('compare')} Compare (${state.compare.length})</a>${button('clear-compare','Clear','cross')}`:''
+  const comparison=state.compare.length?`<a class="button selected" href="#/compare">${icon('compare')} ${uiText("Compare (")}${state.compare.length})</a>${button('clear-compare',uiText("Clear"),'cross')}`:''
   $('#heading-actions').innerHTML=comparison+
-    (['overview','companies','geographic','industry','salary','ranking','sponsorship'].includes(route)?button('export','Export CSV','download'):'')+
-    (route==='overview'?`<a class="button primary" href="#/companies">${icon('search')} Explore employers</a>`:'')+
-    (['company','compare'].includes(route)?`<a class="button" href="#/companies">Directory</a>`:'')
+    (['overview','companies','geographic','industry','salary','ranking','sponsorship'].includes(route)?button('export',uiText("Export CSV"),'download'):'')+
+    (route==='overview'?`<a class="button primary" href="#/companies">${icon('search')} ${uiText("Explore employers")}</a>`:'')+
+    (['company','compare'].includes(route)?`<a class="button" href="#/companies">${uiText("Directory")}</a>`:'')
 }
 function waitForNext() {
   const items=dates.filter(d=>!state.from||d>=state.from)
   if (items.length<2) {state.playing=false;return}
   const next=items[items.indexOf(state.date)+1]
-  if (!next) {state.playing=false;const control=$('[data-do=play]');if(control)control.innerHTML=icon('play')+'Play';return}
+  if (!next) {state.playing=false;const control=$('[data-do=play]');if(control)control.innerHTML=icon('play')+uiText("Play");return}
   clock=setTimeout(()=>change('date',next),state.speed)
 }
 async function render(quiet=false) {
@@ -237,16 +243,16 @@ async function render(quiet=false) {
     filterBar()
     if (!s.playing) {
       dispose()
-      main.innerHTML='<div class="loading"><i class="spinner"></i><strong>Loading official observations</strong></div>'
+      main.innerHTML=`<div class="loading"><i class="spinner"></i><strong>${uiText("Loading official observations")}</strong></div>`
     }
   }
   const ctx={s,meta,param,dates,change,set,filter,compareButton,threshold:thresholdControl,hasStar:id=>state.stars.includes(+id),
     get:(path,overrides)=>get(path,overrides,signal),
     page:html=>{
-      if (active!==generation) throw new DOMException('View changed','AbortError')
+      if (active!==generation) throw new DOMException(uiText("View changed"),'AbortError')
       dispose()
       main.innerHTML=html
-      $('#announcer').textContent=modules[route][0]+' loaded'
+      $('#announcer').textContent=modules[route][0]+` ${uiText("loaded")}`
     }}
   try {
     await modules[route][2](ctx)
@@ -256,7 +262,7 @@ async function render(quiet=false) {
   } catch (error) {
     if(error.name==='AbortError'||active!==generation)return
     console.error(error)
-    main.innerHTML=notice(error.message,'error')+`<div>${button('reload','Retry','replay')}</div>`
+    main.innerHTML=notice(uiText(error.message),'error')+`<div>${button('reload',uiText("Retry"),'replay')}</div>`
   }
 }
 function flash(message) {
@@ -268,15 +274,15 @@ function flash(message) {
 async function admin(body) {
   operator=$('#admin-key')?.value.trim()||operator
   if (!operator) {
-    const entry=prompt('Enter the operator key from the server configuration.')
+    const entry=prompt(uiText("Enter the operator key from the server configuration."))
     if (!entry)return
     operator=entry.trim()
   }
   const result=await request('admin',undefined,body)
   if(Array.isArray(result)) {
     const target=$('#command-result')
-    if(target)target.innerHTML=table([['ID','id'],['Operation','command_type'],['Status','command_status'],['Result','outcome']],result)
-  } else flash('Queued task #'+result.id+'. Follow progress in System Settings.')
+    if(target)target.innerHTML=table([['ID','id'],[uiText("Operation"),'command_type'],[uiText("Status"),'command_status'],[uiText("Result"),'outcome']],result)
+  } else flash(uiText("Queued task #")+result.id+uiText(". Follow progress in System Settings."))
 }
 async function execute(key,target) {
   switch(key) {
@@ -299,7 +305,7 @@ async function execute(key,target) {
     case 'clear-compare':state.compare=[];persist();if(route==='compare')return set('companies');return render()
     case 'play':{
       const items=dates.filter(d=>!state.from||d>=state.from)
-      if(items.length<2)return flash('A second validated register is required.')
+      if(items.length<2)return flash(uiText("A second validated register is required."))
       state.playing=!state.playing
       if(state.playing&&(!state.date||items.at(-1)===state.date))state.date=items[0]
       return render()
@@ -308,15 +314,15 @@ async function execute(key,target) {
       const dataset=({overview:'companies',sponsorship:'changes'})[route]??route
       const url='api/export?'+query({dataset,page:Math.floor((state.page-1)*25/1000)+1,watch:state.watch?1:0,review:state.review?1:0})
       const response=await fetch(url,{headers:{'X-Radar-Viewer':viewer}})
-      if(!response.ok)throw new Error('Export failed. Try a smaller selection.')
+      if(!response.ok)throw new Error(uiText("Export failed. Try a smaller selection."))
       const link=URL.createObjectURL(await response.blob())
       saveFile('radar-'+dataset+'-'+(state.date||meta.today)+'.csv',link)
       setTimeout(()=>URL.revokeObjectURL(link),2000)
-      return flash('Exported up to 1,000 rows. The original source archives are linked in Data Quality.')
+      return flash(uiText("Exported up to 1,000 rows. The original source archives are linked in Data Quality."))
     }
     case 'sync':return admin({command:'sync',task:state.task})
     case 'commands':return admin({command:'status'})
-    case 'rollback':if(confirm('Restore the previous validated sponsor snapshot and invalidate the latest release?'))return admin({command:'rollback',confirm:true})
+    case 'rollback':if(confirm(uiText("Restore the previous validated sponsor snapshot and invalidate the latest release?")))return admin({command:'rollback',confirm:true})
   }
 }
 document.addEventListener('click',async e=>{
@@ -335,7 +341,7 @@ document.addEventListener('click',async e=>{
     if(d.compare){
       const id=+d.compare
       const selected=state.compare.includes(id)
-      if(!selected && state.compare.length>=4)return flash('Choose up to four employers at once.')
+      if(!selected && state.compare.length>=4)return flash(uiText("Choose up to four employers at once."))
       if(selected)state.compare=state.compare.filter(x=>x!==id)
       else state.compare.push(id)
       persist()
@@ -352,9 +358,9 @@ document.addEventListener('click',async e=>{
       if (state.watch)return render()
       el.classList.toggle('selected',watch)
       el.setAttribute('aria-pressed',String(watch))
-      el.textContent=watch?'★ Watching':'☆ Watch'
+      el.textContent=watch?uiText("★ Watching"):uiText("☆ Watch")
     }
-    if (d.review && confirm(d.number?'Confirm the selected Companies House entity?':'Mark this identity as reviewed and unlinked?'))
+    if (d.review && confirm(d.number?uiText("Confirm the selected Companies House entity?"):uiText("Mark this identity as reviewed and unlinked?")))
       await admin({command:'review',organisation:+d.review,number:d.number,note:$('#review-note').value})
     if(d.verify)await admin({command:'verify',number:d.verify})
     if(d.route)toggleMenu(false)
@@ -394,9 +400,9 @@ setInterval(async()=>{
     const changed=meta.latest?.fetched_at!==fresh.latest?.fetched_at || fresh.today!==meta.today || meta.updated!==fresh.updated
     if (!changed)return
     meta=fresh;dates=list.map(r=>r.day);filterDate=''
-    $('#sidebar-status').textContent=fmt(dates.length)+' validated '+(dates.length===1?'snapshot':'snapshots')
+    $('#sidebar-status').textContent=fmt(dates.length)+` ${uiText("validated")} `+(dates.length===1?uiText("snapshot"):uiText("snapshots"))
     if(!state.date && !['settings','company','companies','compare','replay'].includes(route))render(true)
-  } catch(e) { flash('Automatic refresh failed. Last observations retained.') }
+  } catch(e) { flash(uiText("Automatic refresh failed. Last observations retained.")) }
 },120000)
 window.addEventListener('hashchange',locationChange)
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){toggleMenu(false);$('.expanded')?.classList.remove('expanded')}})
@@ -408,12 +414,12 @@ async function init() {
     dates=dates.map(row=>row.day)
     state.currencies=meta.currencies?.filter(k=>k!=='XXX')??['GBP','EUR','USD']
     if(!state.currencies.includes('GBP'))state.currencies.unshift('GBP')
-    $('#sidebar-status').textContent=fmt(dates.length)+' validated '+(dates.length===1?'snapshot':'snapshots')
-    $('#data-pulse span').textContent=meta.latest?'Register · '+date(meta.latest.published_on):'Awaiting official release'
+    $('#sidebar-status').textContent=fmt(dates.length)+` ${uiText("validated")} `+(dates.length===1?uiText("snapshot"):uiText("snapshots"))
+    $('#data-pulse span').textContent=meta.latest?`${uiText("Register ·")} `+date(meta.latest.published_on):uiText("Awaiting official release")
     if (!meta.latest)$('#data-pulse .signal').classList.add('warn')
     locationChange()
   }catch(error){
-    main.innerHTML=notice(error.message,'error')+button('restart','Reconnect','replay')
+    main.innerHTML=notice(uiText(error.message),'error')+button('restart',uiText("Reconnect"),'replay')
     $('[data-do=restart]').onclick=init
   }
 }

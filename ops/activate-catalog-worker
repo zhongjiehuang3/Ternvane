@@ -27,7 +27,7 @@ test ! -e "$saved" && test ! -e worker.next
 cp -ap "$base/worker" worker.next
 install -m 0640 -o root -g ternvane classes/uk/employment/radar/source/Official*.class worker.next/WEB-INF/classes/uk/employment/radar/source/
 cp -p "$unit" before.service
-printf "%s\n" "$saved" > previous
+
 test "$(query)" = 0
 rollback(){
  trap - ERR
@@ -56,4 +56,6 @@ test "$(systemctl show ternvane-sync.service -p NRestarts --value)" = 0
 curl -fsS --max-time 8 http://127.0.0.1:882/ternvane/api/health
 echo
 trap - ERR
-echo "Previous: $saved"
+rm -r -- "$saved"
+rm -f -- before.service
+echo "Worker active"
