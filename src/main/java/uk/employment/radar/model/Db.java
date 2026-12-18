@@ -34,7 +34,8 @@ public final class Db implements AutoCloseable {
             settings.setPassword(config.password);
             settings.addDataSourceProperty("rewriteBatchedStatements", "true");
             settings.addDataSourceProperty("connectTimeout", "8000");
-            settings.addDataSourceProperty("socketTimeout", config.get("db.socket.timeout.ms","180000"));
+            settings.addDataSourceProperty(
+                    "socketTimeout", config.get("db.socket.timeout.ms", "180000"));
         } else {
             settings.addDataSourceProperty("journal_mode", "WAL");
             settings.addDataSourceProperty("synchronous", "NORMAL");
@@ -46,7 +47,7 @@ public final class Db implements AutoCloseable {
         settings.setPoolName("radar-db");
         pool = new HikariDataSource(settings);
         try {
-            if (Boolean.parseBoolean(config.get("db.migrate","true"))) ensureSchema();
+            if (Boolean.parseBoolean(config.get("db.migrate", "true"))) ensureSchema();
         } catch (IOException | SQLException | RuntimeException e) {
             pool.close();
             throw e;
@@ -64,59 +65,116 @@ public final class Db implements AutoCloseable {
 
     private void ensureSchema() throws IOException, SQLException {
         try (var connection = open()) {
-            if (config.mysql && number(connection, "SELECT GET_LOCK('employment_radar_schema_v1', 30)") != 1)
+            if (config.mysql
+                    && number(connection, "SELECT GET_LOCK('employment_radar_schema_v1', 30)") != 1)
                 throw new SQLException("Unable to acquire schema lock");
             try {
-                try (var tables = connection.getMetaData().getTables(connection.getCatalog(), null, "system_settings", null)) {
-                    if (tables.next() && one(connection, "SELECT setting_value FROM system_settings WHERE setting_key='schema.version' AND setting_value='5'") != null)
-                        return;
+                try (var tables =
+                        connection
+                                .getMetaData()
+                                .getTables(
+                                        connection.getCatalog(), null, "system_settings", null)) {
+                    if (tables.next()
+                            && one(
+                                            connection,
+                                            "SELECT setting_value FROM system_settings WHERE setting_key='schema.version' AND setting_value='5'")
+                                    != null) return;
                 }
                 String ddl;
-                try (var input = Objects.requireNonNull(Db.class.getResourceAsStream("/schema.sql"))) {
+                try (var input =
+                        Objects.requireNonNull(Db.class.getResourceAsStream("/schema.sql"))) {
                     ddl = new String(input.readAllBytes(), StandardCharsets.UTF_8);
                 }
-                ddl = ddl.replace("@id@", config.mysql ? "BIGINT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT")
-                         .replace("@longtext@", config.mysql ? "MEDIUMTEXT" : "TEXT")
-                         .replace("@table@", config.mysql ? "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin" : "");
+                ddl =
+                        ddl.replace(
+                                        "@id@",
+                                        config.mysql
+                                                ? "BIGINT AUTO_INCREMENT PRIMARY KEY"
+                                                : "INTEGER PRIMARY KEY AUTOINCREMENT")
+                                .replace("@longtext@", config.mysql ? "MEDIUMTEXT" : "TEXT")
+                                .replace(
+                                        "@table@",
+                                        config.mysql
+                                                ? "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
+                                                : "");
                 try (var statement = connection.createStatement()) {
                     for (String command : ddl.split(";")) {
                         if (!command.isBlank()) statement.execute(command);
                     }
                 }
-                if (config.mysql) update(connection, "ALTER TABLE industry_metrics MODIFY COLUMN sic VARCHAR(12) NOT NULL");
-                if (one(connection,"SELECT setting_value FROM system_settings WHERE setting_key='schema.version' AND setting_value='4'")==null)
-                    update(connection,"DELETE FROM system_settings WHERE setting_key='market.index'");
-                index(connection,"market_index","mi_company","company_number");
-                index(connection,"market_index","mi_search","search_name,id");
-                index(connection,"market_index","mi_sic","sic");
-                index(connection,"market_index","mi_town","town_key");
-                index(connection,"market_index","mi_county","county_key");
-                index(connection, "source_files", "file_source_date", "source_id,published_on,status");
+                if (config.mysql)
+                    update(
+                            connection,
+                            "ALTER TABLE industry_metrics MODIFY COLUMN sic VARCHAR(12) NOT NULL");
+                if (one(
+                                connection,
+                                "SELECT setting_value FROM system_settings WHERE setting_key='schema.version' AND setting_value='4'")
+                        == null)
+                    update(
+                            connection,
+                            "DELETE FROM system_settings WHERE setting_key='market.index'");
+                index(connection, "market_index", "mi_company", "company_number");
+                index(connection, "market_index", "mi_search", "search_name,id");
+                index(connection, "market_index", "mi_sic", "sic");
+                index(connection, "market_index", "mi_town", "town_key");
+                index(connection, "market_index", "mi_county", "county_key");
+                index(
+                        connection,
+                        "source_files",
+                        "file_source_date",
+                        "source_id,published_on,status");
                 index(connection, "data_sync_runs", "run_source_slot", "source_id,slot,id");
                 index(connection, "organisations", "org_search", "search_name,id");
                 index(connection, "organisations", "org_town", "town_key,id");
                 index(connection, "organisations", "org_county", "county_key,id");
-                index(connection, "sponsor_snapshots", "snapshot_date", "valid,published_on,file_id");
+                index(
+                        connection,
+                        "sponsor_snapshots",
+                        "snapshot_date",
+                        "valid,published_on,file_id");
                 index(connection, "sponsor_roster", "roster_date", "start_on,end_on,org_id");
                 index(connection, "sponsor_records", "record_active", "end_on,org_id");
                 index(connection, "sponsor_status_history", "event_date", "event_on,event_type,id");
                 index(connection, "sponsor_status_history", "event_org", "org_id,event_on");
-                index(connection, "company_identity_matches", "match_company", "company_number,start_on,end_on");
-                index(connection, "financial_reports", "report_company", "company_number,available_on,period_end");
+                index(
+                        connection,
+                        "company_identity_matches",
+                        "match_company",
+                        "company_number,start_on,end_on");
+                index(
+                        connection,
+                        "financial_reports",
+                        "report_company",
+                        "company_number,available_on,period_end");
                 index(connection, "financial_reports", "report_file", "file_id");
                 index(connection, "risk_events", "risk_org", "org_id,opened_on,closed_on");
                 index(connection, "risk_events", "risk_dates", "opened_on,risk_type,closed_on");
-                index(connection, "employer_score_history", "score_day", "observed_on,tier,rank_position");
-                update(connection, ignore()+" INTO system_settings VALUES ('schema.version','5',?)", now());
-                update(connection, "UPDATE system_settings SET setting_value='5',updated_at=? WHERE setting_key='schema.version'",now());
+                index(
+                        connection,
+                        "employer_score_history",
+                        "score_day",
+                        "observed_on,tier,rank_position");
+                update(
+                        connection,
+                        ignore() + " INTO system_settings VALUES ('schema.version','5',?)",
+                        now());
+                update(
+                        connection,
+                        "UPDATE system_settings SET setting_value='5',updated_at=? WHERE setting_key='schema.version'",
+                        now());
             } finally {
-                if (config.mysql) number(connection, "SELECT RELEASE_LOCK('employment_radar_schema_v1')");
+                if (config.mysql)
+                    number(connection, "SELECT RELEASE_LOCK('employment_radar_schema_v1')");
             }
         }
     }
 
-    private void index(Connection connection, String table, String name, String fields) throws SQLException {
-        try (var existing = connection.getMetaData().getIndexInfo(connection.getCatalog(), null, table, false, false)) {
+    private void index(Connection connection, String table, String name, String fields)
+            throws SQLException {
+        try (var existing =
+                connection
+                        .getMetaData()
+                        .getIndexInfo(connection.getCatalog(), null, table, false, false)) {
             while (existing.next()) {
                 if (name.equalsIgnoreCase(existing.getString("INDEX_NAME"))) return;
             }
@@ -124,7 +182,8 @@ public final class Db implements AutoCloseable {
         update(connection, "CREATE INDEX " + name + " ON " + table + "(" + fields + ")");
     }
 
-    @FunctionalInterface public interface Work<T> {
+    @FunctionalInterface
+    public interface Work<T> {
         T run(Connection connection) throws SQLException;
     }
 
@@ -148,7 +207,8 @@ public final class Db implements AutoCloseable {
         }
     }
 
-    public static PreparedStatement prepare(Connection connection, String sql, Object... values) throws SQLException {
+    public static PreparedStatement prepare(Connection connection, String sql, Object... values)
+            throws SQLException {
         var statement = connection.prepareStatement(sql);
         try {
             bind(statement, values);
@@ -163,13 +223,15 @@ public final class Db implements AutoCloseable {
         for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
     }
 
-    public static int update(Connection connection, String sql, Object... values) throws SQLException {
+    public static int update(Connection connection, String sql, Object... values)
+            throws SQLException {
         try (var statement = prepare(connection, sql, values)) {
             return statement.executeUpdate();
         }
     }
 
-    public static long insert(Connection connection, String sql, Object... values) throws SQLException {
+    public static long insert(Connection connection, String sql, Object... values)
+            throws SQLException {
         try (var statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bind(statement, values);
             statement.executeUpdate();
@@ -180,27 +242,34 @@ public final class Db implements AutoCloseable {
         }
     }
 
-    public static List<Map<String,Object>> rows(Connection connection, String sql, Object... values) throws SQLException {
-        try (var statement = prepare(connection, sql, values); var result = statement.executeQuery()) {
-            List<Map<String,Object>> rows = new ArrayList<>();
+    public static List<Map<String, Object>> rows(
+            Connection connection, String sql, Object... values) throws SQLException {
+        try (var statement = prepare(connection, sql, values);
+                var result = statement.executeQuery()) {
+            List<Map<String, Object>> rows = new ArrayList<>();
             var metadata = result.getMetaData();
             while (result.next()) {
-                Map<String,Object> row = new LinkedHashMap<>();
+                Map<String, Object> row = new LinkedHashMap<>();
                 for (int i = 1; i <= metadata.getColumnCount(); i++)
-                    row.put(metadata.getColumnLabel(i).toLowerCase(Locale.ROOT), result.getObject(i));
+                    row.put(
+                            metadata.getColumnLabel(i).toLowerCase(Locale.ROOT),
+                            result.getObject(i));
                 rows.add(row);
             }
             return rows;
         }
     }
 
-    public static Map<String,Object> one(Connection connection, String sql, Object... values) throws SQLException {
+    public static Map<String, Object> one(Connection connection, String sql, Object... values)
+            throws SQLException {
         var rows = rows(connection, sql, values);
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    public static long number(Connection connection, String sql, Object... values) throws SQLException {
-        try (var statement = prepare(connection, sql, values); var result = statement.executeQuery()) {
+    public static long number(Connection connection, String sql, Object... values)
+            throws SQLException {
+        try (var statement = prepare(connection, sql, values);
+                var result = statement.executeQuery()) {
             return result.next() ? result.getLong(1) : 0;
         }
     }
@@ -237,21 +306,22 @@ public final class Db implements AutoCloseable {
         }
     }
 
-    public static Map<String,Object> object(Object... keysAndValues) {
-        Map<String,Object> values = new LinkedHashMap<>();
-        for (int i = 0; i < keysAndValues.length; i += 2) values.put((String)keysAndValues[i], keysAndValues[i+1]);
+    public static Map<String, Object> object(Object... keysAndValues) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2)
+            values.put((String) keysAndValues[i], keysAndValues[i + 1]);
         return values;
     }
 
-    public static long id(Map<String,Object> row, String key) {
-        return ((Number)row.get(key)).longValue();
+    public static long id(Map<String, Object> row, String key) {
+        return ((Number) row.get(key)).longValue();
     }
 
-    public static String str(Map<String,Object> row, String key) {
-        return (String)row.get(key);
+    public static String str(Map<String, Object> row, String key) {
+        return (String) row.get(key);
     }
 
-    public static Double decimal(Map<String,Object> row, String key) {
+    public static Double decimal(Map<String, Object> row, String key) {
         return row == null || !(row.get(key) instanceof Number value) ? null : value.doubleValue();
     }
 
@@ -259,7 +329,8 @@ public final class Db implements AutoCloseable {
         return config.mysql ? "INSERT IGNORE" : "INSERT OR IGNORE";
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         pool.close();
     }
 }

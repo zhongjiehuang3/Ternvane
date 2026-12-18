@@ -1,8 +1,8 @@
 # Ternvane operations guide
 
-[English](OPERATIONS.md) · [简体中文](OPERATIONS.zh-CN.md)
+[English](operations.md) · [简体中文](operations.zh-CN.md)
 
-[README](README.md) · [Data Quality](https://ternvane.zhongjiehuang.com/#/quality) · [Settings](https://ternvane.zhongjiehuang.com/#/settings)
+[README](../README.md) · [Data Quality](https://ternvane.zhongjiehuang.com/#/quality) · [Settings](https://ternvane.zhongjiehuang.com/#/settings)
 
 ## Production topology
 
@@ -24,13 +24,13 @@ Two A records for `ternvane.zhongjiehuang.com` were added on 12 December 2026 wi
 
 The Nginx configuration includes `/etc/portfolio-apex/*.conf`. Each host owns its certificate and private key. Preserve the following settings across releases.
 
-1. Install the [HTTP configuration](ops/ternvane-domain-http.conf) under `/etc/portfolio-apex/`. Replace `@PEER@` with the peer IPv4 address. Create `/var/lib/ternvane-acme/.well-known/acme-challenge` on both hosts. Restrict the peer challenge host to its counterpart.
+1. Install the [HTTP configuration](../ops/ternvane-domain-http.conf) under `/etc/portfolio-apex/`. Replace `@PEER@` with the peer IPv4 address. Create `/var/lib/ternvane-acme/.well-known/acme-challenge` on both hosts. Restrict the peer challenge host to its counterpart.
 2. Once both HTTP challenge paths work, run `certbot certonly --webroot -w /var/lib/ternvane-acme --cert-name ternvane.zhongjiehuang.com -d ternvane.zhongjiehuang.com` on each host. A missing local token is requested from the peer.
-3. Install the [HTTPS configuration](ops/ternvane-domain-https.conf) under `/etc/portfolio-apex/`. Substitute the local connector for `@PORT@`. Check changes with `sudo nginx -t && sudo systemctl reload nginx`.
-4. Install the [renewal hook](ops/ternvane-reload) at `/etc/letsencrypt/renewal-hooks/deploy/ternvane-reload` with mode 0755. The existing `certbot.timer` renews certificates and reloads Nginx. Verify with `sudo certbot renew --cert-name ternvane.zhongjiehuang.com --dry-run`.
-5. The www hosts include the [legacy redirect](ops/ternvane-moved.conf) at `/etc/portfolio-monitor/case-studies.d/ternvane-moved.conf`. It strips the `/ternvane` prefix and preserves the remaining path and query. Retain it to avoid serving the application on www.
+3. Install the [HTTPS configuration](../ops/ternvane-domain-https.conf) under `/etc/portfolio-apex/`. Substitute the local connector for `@PORT@`. Check changes with `sudo nginx -t && sudo systemctl reload nginx`.
+4. Install the [renewal hook](../ops/ternvane-reload) at `/etc/letsencrypt/renewal-hooks/deploy/ternvane-reload` with mode 0755. The existing `certbot.timer` renews certificates and reloads Nginx. Verify with `sudo certbot renew --cert-name ternvane.zhongjiehuang.com --dry-run`.
+5. The www hosts include the [legacy redirect](../ops/ternvane-moved.conf) at `/etc/portfolio-monitor/case-studies.d/ternvane-moved.conf`. It strips the `/ternvane` prefix and preserves the remaining path and query. Retain it to avoid serving the application on www.
 
-Set `NODE1_ADDRESS` and `NODE2_ADDRESS` on the workstation. Run [the domain check](ops/check-domain) for redirects, HTTPS resources, MySQL connectivity and local DNS.
+Set `NODE1_ADDRESS` and `NODE2_ADDRESS` on the workstation. Run [the domain check](../ops/check-domain) for redirects, HTTPS resources, MySQL connectivity and local DNS.
 
 ## Routine inspection
 

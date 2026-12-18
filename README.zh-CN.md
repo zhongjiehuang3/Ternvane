@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-[在线仪表盘](https://ternvane.zhongjiehuang.com/) · [薪资调查清单](https://ternvane.zhongjiehuang.com/#/salary) · [每日情报](https://ternvane.zhongjiehuang.com/#/daily) · [数据质量与来源](https://ternvane.zhongjiehuang.com/#/quality) · [首批数据和验收记录](ACCEPTANCE.zh-CN.md)
+[在线仪表盘](https://ternvane.zhongjiehuang.com/) · [薪资调查清单](https://ternvane.zhongjiehuang.com/#/salary) · [每日情报](https://ternvane.zhongjiehuang.com/#/daily) · [数据质量与来源](https://ternvane.zhongjiehuang.com/#/quality) · [首批数据和验收记录](docs/acceptance.zh-CN.md)
 
 这是运行在两台现有 Tomcat 上的 Java MVC 应用。两台应用读取服务器 2 的同一套 MySQL 数据。服务器 2 上独立的 Java 进程检查官方文件，只保留各来源最新已处理的原始文件，在同一套业务库内保留历史事实和计算结果。关闭本机浏览器、退出开发环境或重启 Web 服务不会停止每日任务。项目不需要订阅服务、外部地理编码服务或 AI 模型。
 
@@ -36,16 +36,19 @@
 
 ## 本地运行
 
-需要 JDK 21、curl、tar 和 shasum。首次构建需联网从 Maven Central 获取开源组件。浏览器所需的 ECharts 5.6.0 和许可证已随项目提供。默认本地配置使用 SQLite。不要将生产凭据放入工作目录。
+使用 JDK 21。已有 Maven 时，`./mvnw` 直接调用它。否则脚本使用 `curl`、`shasum` 和 `tar` 下载、校验并解压 Maven。首次构建从 Maven Central 获取依赖。项目自带 ECharts 5.6.0 和许可证。
+
+在仓库根目录构建应用并初始化本地 SQLite 数据库。使用独立的测试配置，避免连接生产数据库。
 
 ```sh
 ./mvnw -q package
 ./ops/radar init
-./ops/radar sync all
 ./ops/radar serve 8765
 ```
 
-打开 [本机首页](http://127.0.0.1:8765/ternvane/)。首次启动本地服务会下载 Tomcat Embed 和注解依赖。已有本地归档和数据库时，`sync all` 会检查可用新版本。空库时可先启动 Web 查看空状态和质量中心。同步与调度在单独进程运行。
+打开[本地仪表盘](http://127.0.0.1:8765/ternvane/)。首次启动会下载嵌入式 Tomcat 和注解依赖。空库也能查看界面、切换语言和访问质量中心。
+
+如需导入官方数据，在另一个终端运行 `./ops/radar sync all`。已有归档时，该命令会检查可用的新批次。同步和调度独立于 Web 进程。
 
 ```sh
 ./ops/radar once
@@ -146,17 +149,26 @@ curl -fsS 'http://127.0.0.1:8765/ternvane/api/ranking?threshold=70000&weights=35
 
 ## 生产运行与保留策略
 
-见 [运维手册](OPERATIONS.zh-CN.md)。按部署要求只维护一套生产 MySQL 业务库。服务器不做备份。每种来源只保留最新处理成功的一期原件，分卷视为一期。处理失败时保留最后有效文件。旧附件的名称、网址、发布时间、SHA-256、导入日志、业务事实和历史指标继续保存在数据库内。对已处理且清理过的文件，即便官网仍列出也不会重复下载。页面中 Removed 表示清理了本机原文件，不表示删除企业或撤销资质。现有线上调度按伦敦时间执行，不需要桌面端自动化。
+见 [运维手册](docs/operations.zh-CN.md)。按部署要求只维护一套生产 MySQL 业务库。服务器不做备份。每种来源只保留最新处理成功的一期原件，分卷视为一期。处理失败时保留最后有效文件。旧附件的名称、网址、发布时间、SHA-256、导入日志、业务事实和历史指标继续保存在数据库内。对已处理且清理过的文件，即便官网仍列出也不会重复下载。页面中 Removed 表示清理了本机原文件，不表示删除企业或撤销资质。现有线上调度按伦敦时间执行，不需要桌面端自动化。
 
 ## 测试
 
+使用 `./mvnw -q test` 运行 Java 测试。启动本地应用后，可使用 Node.js、`playwright-core` 和 Chrome 验证双语导航。
+
 ```sh
-./mvnw -q test
+node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --language-only
+```
+
+`browser-smoke.cjs` 支持通过 `CHROME_PATH` 指定浏览器，通过 `PLAYWRIGHT_CORE` 指定模块路径。`chart-smoke.cjs` 使用 Chrome 通道。
+
+### 需要数据的检查
+
+大文件测试使用已下载的官方名单和临时数据库，覆盖导入、差异和回滚。请将示例文件名替换为实际批次。独立核验要求本地和被测系统使用相同批次。完整交互测试需要薪资数据，并在临时浏览器上下文中添加和取消测试收藏。
+
+```sh
 ./ops/test-volume data/archive/sponsor/*2026-12-11.csv
 python3 ops/verify-baseline.py http://127.0.0.1:8765/ternvane/
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --pages-only
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --interactions-only
 node ops/chart-smoke.cjs http://127.0.0.1:8765/ternvane/
 ```
-
-大文件测试需指定已下载的官方名单，临时数据库只用于测试导入、差异和回滚。独立核验需要本地和被测系统持有相同批次的文件，用 Python 标准库重算 CSV，验证哈希、报告和接口结果。浏览器测试需要 Chrome 和 `playwright-core`，本工作区可加 `PLAYWRIGHT_CORE="$PWD/.runtime/tools/package"`。浏览器交互用临时上下文，先添加后取消测试收藏。无真实薪资披露的空库无法执行有工资记录的交互断言。

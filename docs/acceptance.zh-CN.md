@@ -1,12 +1,12 @@
 # UK Employment Radar · 交付与核验
 
-[English](ACCEPTANCE.md) · [简体中文](ACCEPTANCE.zh-CN.md)
+[English](acceptance.md) · [简体中文](acceptance.zh-CN.md)
 
 2026 年 12 月 12 日，Europe/London。以下是首次验收时的实测值，应用实时数字均来自数据库查询或从原始文件重新计算。
 
-[在线入口](https://ternvane.zhongjiehuang.com/) · [每日情报](https://ternvane.zhongjiehuang.com/#/daily) · [数据质量](https://ternvane.zhongjiehuang.com/#/quality) · [运行说明](README.zh-CN.md) · [运维说明](OPERATIONS.zh-CN.md) · [移动端截图](docs/mobile.png)
+[在线入口](https://ternvane.zhongjiehuang.com/) · [每日情报](https://ternvane.zhongjiehuang.com/#/daily) · [数据质量](https://ternvane.zhongjiehuang.com/#/quality) · [运行说明](../README.zh-CN.md) · [运维说明](operations.zh-CN.md) · [移动端截图](mobile.png)
 
-![真实生产数据的市场总览](docs/overview.png)
+![真实生产数据的市场总览](overview.png)
 
 ## 统计口径与第一次结果
 
@@ -65,7 +65,7 @@
 
 ## 上线验收
 
-[测试输出与逐页耗时](docs/verification.txt) · [复核脚本](ops/verify-baseline.py) · [交互测试](ops/browser-smoke.cjs) · [图表测试](ops/chart-smoke.cjs)
+[测试输出与逐页耗时](verification.txt) · [复核脚本](../ops/verify-baseline.py) · [交互测试](../ops/browser-smoke.cjs) · [图表测试](../ops/chart-smoke.cjs)
 
 - Java 测试 13 项全部通过，无失败、错误或跳过。覆盖评级和路径必须同行、费用口径、比较范围、名称冲突、缺失值、事务锁、重入、调度去重、名单回滚和原件清理。对损坏、未完成的文件保留上次有效数据。
 - 使用官方完整 CSV 在独立临时库中分别导入去掉一行的测试副本和原件，验证一次新增、零退出和回滚。两次导入合计 285,255 行。测试用日期和变更从未进入生产库。
@@ -89,4 +89,4 @@
 4. 工资参考仅用于排序调查。无法据此确定实际岗位、工资、担保意愿或招聘概率。可调权重重算所选截面的参考分，已持久化的历史名次使用全国默认模型。财务增长和风险信号不能直接推论招聘趋势或破产。
 5. 两台 Web 服务器共用一个数据库。数据库不可用时两个节点的数据查询都会受影响。按要求，数据库备份和灾难恢复由使用者安排。业务库中的历史版本支持逻辑回滚，无法恢复丢失的数据库。
 
-[中文版测试记录](docs/verification.zh-CN.txt) · [原始输出](docs/verification.txt)
+[中文版测试记录](verification.zh-CN.txt) · [原始输出](verification.txt)

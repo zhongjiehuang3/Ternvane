@@ -1,8 +1,8 @@
 # Ternvane 运维手册
 
-[English](OPERATIONS.md) · [简体中文](OPERATIONS.zh-CN.md)
+[English](operations.md) · [简体中文](operations.zh-CN.md)
 
-[返回 README](README.zh-CN.md) · [线上质量中心](https://ternvane.zhongjiehuang.com/#/quality) · [系统设置](https://ternvane.zhongjiehuang.com/#/settings)
+[返回 README](../README.zh-CN.md) · [线上质量中心](https://ternvane.zhongjiehuang.com/#/quality) · [系统设置](https://ternvane.zhongjiehuang.com/#/settings)
 
 ## 运行拓扑
 
@@ -24,13 +24,13 @@
 
 Nginx 主配置已包含 `/etc/portfolio-apex/*.conf`。两台主机各自持有本机的证书和私钥。每次发布 WAR 时保留以下配置，无需重新签发证书。
 
-1. [HTTP 配置](ops/ternvane-domain-http.conf) 部署至 `/etc/portfolio-apex/ternvane-domain-http.conf`，将 `@PEER@` 替换成对端的公网 IPv4。两端均建立 `/var/lib/ternvane-acme/.well-known/acme-challenge`。只从对端接收专用验证主机的令牌请求。若更换服务器地址，应同时更新 DNS、两端对端地址和访问名单。
+1. [HTTP 配置](../ops/ternvane-domain-http.conf) 部署至 `/etc/portfolio-apex/ternvane-domain-http.conf`，将 `@PEER@` 替换成对端的公网 IPv4。两端均建立 `/var/lib/ternvane-acme/.well-known/acme-challenge`。只从对端接收专用验证主机的令牌请求。若更换服务器地址，应同时更新 DNS、两端对端地址和访问名单。
 2. 每台机器通过已有 Certbot 账户运行 `certbot certonly --webroot -w /var/lib/ternvane-acme --cert-name ternvane.zhongjiehuang.com -d ternvane.zhongjiehuang.com`。两端 HTTP 验证路径均需先就绪。本机缺失的令牌通过另一台 Nginx 获取。
-3. [HTTPS 配置](ops/ternvane-domain-https.conf) 部署至 `/etc/portfolio-apex/ternvane-domain-https.conf`，`@PORT@` 替换成本机的 Tomcat 端口。每次改动 Nginx 后执行 `sudo nginx -t && sudo systemctl reload nginx`。
-4. [续期脚本](ops/ternvane-reload) 安装到 `/etc/letsencrypt/renewal-hooks/deploy/ternvane-reload`，权限 0755。由现有 `certbot.timer` 自动续期，证书更新后仅重载 Nginx。两台主机已分别通过 `sudo certbot renew --cert-name ternvane.zhongjiehuang.com --dry-run` 测试。
-5. 两台主机的 www 虚拟主机均加载 [旧链接跳转规则](ops/ternvane-moved.conf)，文件位于 `/etc/portfolio-monitor/case-studies.d/ternvane-moved.conf`。旧的反向代理已删除。www 的默认路由连接同一台 Tomcat，因此需要保留这条跳转规则，防止 www 再次直接提供应用。跳转去掉 `/ternvane` 前缀，保留后续路径和查询参数。
+3. [HTTPS 配置](../ops/ternvane-domain-https.conf) 部署至 `/etc/portfolio-apex/ternvane-domain-https.conf`，`@PORT@` 替换成本机的 Tomcat 端口。每次改动 Nginx 后执行 `sudo nginx -t && sudo systemctl reload nginx`。
+4. [续期脚本](../ops/ternvane-reload) 安装到 `/etc/letsencrypt/renewal-hooks/deploy/ternvane-reload`，权限 0755。由现有 `certbot.timer` 自动续期，证书更新后仅重载 Nginx。两台主机已分别通过 `sudo certbot renew --cert-name ternvane.zhongjiehuang.com --dry-run` 测试。
+5. 两台主机的 www 虚拟主机均加载 [旧链接跳转规则](../ops/ternvane-moved.conf)，文件位于 `/etc/portfolio-monitor/case-studies.d/ternvane-moved.conf`。旧的反向代理已删除。www 的默认路由连接同一台 Tomcat，因此需要保留这条跳转规则，防止 www 再次直接提供应用。跳转去掉 `/ternvane` 前缀，保留后续路径和查询参数。
 
-在运维工作站设置 `NODE1_ADDRESS` 和 `NODE2_ADDRESS` 后运行 [`./ops/check-domain`](ops/check-domain)，可逐一核验 HTTP 转 HTTPS、旧链接跳转、HTTPS 资源、数据库连接和本地 DNS 结果。
+在运维工作站设置 `NODE1_ADDRESS` 和 `NODE2_ADDRESS` 后运行 [`./ops/check-domain`](../ops/check-domain)，可逐一核验 HTTP 转 HTTPS、旧链接跳转、HTTPS 资源、数据库连接和本地 DNS 结果。
 
 ## 日常检查
 

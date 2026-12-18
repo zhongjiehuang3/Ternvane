@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-[Dashboard](https://ternvane.zhongjiehuang.com/) · [Salary research](https://ternvane.zhongjiehuang.com/#/salary) · [Daily report](https://ternvane.zhongjiehuang.com/#/daily) · [Data quality](https://ternvane.zhongjiehuang.com/#/quality) · [Acceptance records](ACCEPTANCE.md)
+[Dashboard](https://ternvane.zhongjiehuang.com/) · [Salary research](https://ternvane.zhongjiehuang.com/#/salary) · [Daily report](https://ternvane.zhongjiehuang.com/#/daily) · [Data quality](https://ternvane.zhongjiehuang.com/#/quality) · [Acceptance records](docs/acceptance.md)
 
 Ternvane is a Java MVC application on two Tomcat hosts. Both read the same MySQL database on server 2. An independent Java worker on that server checks official files, retains the latest successfully processed original from each source and stores historical facts and calculations in MySQL. Closing a browser or restarting the web application leaves daily jobs running. No subscription, external geocoder or AI model is required.
 
@@ -35,16 +35,19 @@ Ternvane collects only the sources listed here. Bulk files stay outside the web 
 
 ## Running locally
 
-Install JDK 21, curl, tar and shasum. The first build downloads open-source dependencies from Maven Central. ECharts 5.6.0 is served locally.
+Use JDK 21. The wrapper uses an installed Maven when available. Otherwise it uses `curl`, `shasum` and `tar` to download, verify and extract Maven. The first build fetches dependencies from Maven Central. ECharts 5.6.0 and its licence are bundled.
+
+Build and initialise the default SQLite database from the repository root. Use a separate local configuration and keep production credentials outside the checkout.
 
 ```sh
 ./mvnw -q package
 ./ops/radar init
-./ops/radar sync all
 ./ops/radar serve 8765
 ```
 
-Open the [local dashboard](http://127.0.0.1:8765/ternvane/). The first launch downloads embedded Tomcat and annotation dependencies. With an existing archive and database, `sync all` checks for new releases. An empty database still lets you view the interface and Data Quality. Run synchronisation and scheduling separately from the web process.
+Open the [local dashboard](http://127.0.0.1:8765/ternvane/). The first launch downloads embedded Tomcat and the annotation API. An empty database supports navigation, language selection and the Data Quality view.
+
+To import official data, run `./ops/radar sync all` in a separate terminal. With an existing archive the command checks for new releases. Synchronisation and scheduling run independently of the web process.
 
 ```sh
 ./ops/radar once
@@ -145,17 +148,26 @@ curl -fsS 'http://127.0.0.1:8765/ternvane/api/ranking?threshold=70000&weights=35
 
 ## Production and retention
 
-See the [operations guide](OPERATIONS.md). Both hosts share one production MySQL database. The server keeps only the latest successfully processed original per source, including all parts of a split release. Parsed facts remain queryable. The owner manages recovery copies off the servers.
+See the [operations guide](docs/operations.md). Both hosts share one production MySQL database. The server keeps only the latest successfully processed original per source, including all parts of a split release. Parsed facts remain queryable. The owner manages recovery copies off the servers.
 
 ## Testing
 
+Run `./mvnw -q test` for the Java suite. With the local server running, use Node.js, `playwright-core` and Chrome to check bilingual navigation.
+
 ```sh
-./mvnw -q test
+node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --language-only
+```
+
+Set `CHROME_PATH` to select the browser for `browser-smoke.cjs`. Both scripts accept a module path in `PLAYWRIGHT_CORE`. The chart script uses the Chrome channel.
+
+### Checks that require imported data
+
+The volume test exercises imports, differences and rollback in a temporary database. Replace the example filename with a downloaded official register. Independent verification needs the same source batch locally and on the tested system. The full interaction suite requires salary records and adds and removes a favourite in a temporary browser context.
+
+```sh
 ./ops/test-volume data/archive/sponsor/*2026-12-11.csv
 python3 ops/verify-baseline.py http://127.0.0.1:8765/ternvane/
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --pages-only
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --interactions-only
 node ops/chart-smoke.cjs http://127.0.0.1:8765/ternvane/
 ```
-
-Volume tests require a downloaded official register. Imports, differences and rollback use a temporary database. Independent checks require the same source batch locally and on the tested system. Use `--language-only` with the browser smoke test to verify English and Chinese navigation.

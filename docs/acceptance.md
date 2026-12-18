@@ -1,12 +1,12 @@
 # UK Employment Radar · Delivery and verification
 
-[English](ACCEPTANCE.md) · [简体中文](ACCEPTANCE.zh-CN.md)
+[English](acceptance.md) · [简体中文](acceptance.zh-CN.md)
 
 12 December 2026, Europe/London. These figures record the first acceptance run. The application queries its database or recalculates from source files for current values.
 
-[Online access](https://ternvane.zhongjiehuang.com/) · [Daily report](https://ternvane.zhongjiehuang.com/#/daily) · [Data quality](https://ternvane.zhongjiehuang.com/#/quality) · [Operational instructions](README.md) · [Operational Note](OPERATIONS.md) · [Mobile Screenshots](docs/mobile.png)
+[Online access](https://ternvane.zhongjiehuang.com/) · [Daily report](https://ternvane.zhongjiehuang.com/#/daily) · [Data quality](https://ternvane.zhongjiehuang.com/#/quality) · [Operational instructions](../README.md) · [Operational Note](operations.md) · [Mobile Screenshots](mobile.png)
 
-![Market overview of real production data](docs/overview.png)
+![Market overview of real production data](overview.png)
 
 ## Population and initial results
 
@@ -65,7 +65,7 @@ Charts must meet the conditions of disclosure, comparability and historical leng
 
 ## On-line acceptance
 
-[Test output and time per page](docs/verification.txt) · [Review the script](ops/verify-baseline.py) · [Interaction testing](ops/browser-smoke.cjs) · [Chart testing](ops/chart-smoke.cjs)
+[Test output and time per page](verification.txt) · [Review the script](../ops/verify-baseline.py) · [Interaction testing](../ops/browser-smoke.cjs) · [Chart testing](../ops/chart-smoke.cjs)
 
 - Java test 13 passes all items, with no failures, errors, or skips. Covers ratings and path must-co-exist, cost scales, comparison ranges, name conflicts, missing values, transaction locks, re-entries, shift de-entries, rollback lists, and original cleanup. Preserves last valid data for corrupted, incomplete files.
 - Using the official full CSV, test copies and originals were imported into separate temporary repositories, with a line removed, to verify one-time addition, zero exit and rollback. The two imports total the 285,255  row. Test dates and changes never entered the production repository.
@@ -89,4 +89,4 @@ Charts must meet the conditions of disclosure, comparability and historical leng
 4. Wage estimates prioritise research. They cannot establish vacancies, individual pay, sponsorship willingness or hiring probability. Interactive weights recalculate the selected population while saved ranks retain national defaults.
 5. Both web servers depend on one database. An outage affects both. The owner manages recovery copies and disaster recovery independently.
 
-[Original test output](docs/verification.txt) · [Chinese notes](docs/verification.zh-CN.txt)
+[Original test output](verification.txt) · [Chinese notes](verification.zh-CN.txt)
