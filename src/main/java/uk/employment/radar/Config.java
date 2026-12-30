@@ -57,7 +57,10 @@ public final class Config {
         if (!environment) return values.getProperty(key, fallback);
         String override =
                 System.getenv("RADAR_" + key.toUpperCase(java.util.Locale.ROOT).replace('.', '_'));
-        return override == null ? values.getProperty(key, fallback) : override;
+        if (override == null) {
+            return values.getProperty(key, fallback);
+        }
+        return override;
     }
 
     public int integer(String key, int fallback) {

@@ -65,7 +65,10 @@ public final class Text {
     }
 
     public static String prefix(String core) {
-        return core.length() < 7 ? "" : core.substring(0, 5);
+        if (core.length() < 7) {
+            return "";
+        }
+        return core.substring(0, 5);
     }
 
     public static double similarity(String left, String right) {

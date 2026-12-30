@@ -680,7 +680,10 @@ public final class BasicCompanies {
     }
 
     private static String value(CSVRecord row, String field) {
-        return row.isMapped(field) ? row.get(field) : "";
+        if (row.isMapped(field)) {
+            return row.get(field);
+        }
+        return "";
     }
 
     private static String day(String value) {

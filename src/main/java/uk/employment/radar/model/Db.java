@@ -263,7 +263,10 @@ public final class Db implements AutoCloseable {
     public static Map<String, Object> one(Connection connection, String sql, Object... values)
             throws SQLException {
         var rows = rows(connection, sql, values);
-        return rows.isEmpty() ? null : rows.getFirst();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return rows.getFirst();
     }
 
     public static long number(Connection connection, String sql, Object... values)
@@ -322,11 +325,17 @@ public final class Db implements AutoCloseable {
     }
 
     public static Double decimal(Map<String, Object> row, String key) {
-        return row == null || !(row.get(key) instanceof Number value) ? null : value.doubleValue();
+        if (row == null || !(row.get(key) instanceof Number value)) {
+            return null;
+        }
+        return value.doubleValue();
     }
 
     public String ignore() {
-        return config.mysql ? "INSERT IGNORE" : "INSERT OR IGNORE";
+        if (config.mysql) {
+            return "INSERT IGNORE";
+        }
+        return "INSERT OR IGNORE";
     }
 
     @Override

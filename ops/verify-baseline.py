@@ -14,7 +14,9 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 root = Path(__file__).resolve().parents[1]
-base = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/ternvane/').rstrip('/') + '/api/'
+base = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/ternvane/').rstrip(
+    '/'
+) + '/api/'
 assert urlparse(base).scheme == 'https' or urlparse(base).hostname in {'127.0.0.1', 'localhost'}
 
 
@@ -41,7 +43,13 @@ def check_register(snapshot):
     rows = matched_rows = 0
     with source.open(newline='', encoding='utf-8-sig') as f:
         reader = csv.reader(f)
-        assert next(reader) == ['Organisation Name', 'Town/City', 'County', 'Type & Rating', 'Route']
+        assert next(reader) == [
+            'Organisation Name',
+            'Town/City',
+            'County',
+            'Type & Rating',
+            'Route',
+        ]
         for name, town, county, rating, route in reader:
             rows += 1
             key = tuple(map(tidy, (name, town, county)))
@@ -52,7 +60,10 @@ def check_register(snapshot):
                     eligible.add(key)
                     matched_rows += 1
     counts = dict(
-        rows_count=rows, roster_count=len(whole), skilled_count=len(skilled), a_skilled_count=len(eligible)
+        rows_count=rows,
+        roster_count=len(whole),
+        skilled_count=len(skilled),
+        a_skilled_count=len(eligible),
     )
     assert all(snapshot[key] == value for key, value in counts.items()), counts
     print('Recounted', counts, 'raw eligible rows', matched_rows)
@@ -97,7 +108,9 @@ for row in quality['files']:
             h.update(chunk)
     assert h.hexdigest() == digest and copies[0].stat().st_size == row['file_bytes']
     verified += 1
-print('Verified retained archive hashes', verified, 'source metadata records', len(quality['files']))
+print(
+    'Verified retained archive hashes', verified, 'source metadata records', len(quality['files'])
+)
 assert not fetch('replay?date=2014-01-01&exact=1')['available']
 sectors = fetch('industry')
 assert sum(item['population'] for item in sectors['rows']) == n
@@ -114,5 +127,15 @@ if salary['rows']:
     assert record['currency'] == 'GBP'
     assert abs(record['wages'] / record['employees'] - pick['average_wage']) < 1e-6
     assert profile['sponsor']['a_worker'] == 1
-assert fetch('reports')['report']['overview']['snapshot']['sha256'] == overview['snapshot']['sha256']
-print('PASS', overview['matching'], overview['coverage'], 'over', salary['over'], 'rated', rank['rated'])
+assert (
+    fetch('reports')['report']['overview']['snapshot']['sha256'] == overview['snapshot']['sha256']
+)
+print(
+    'PASS',
+    overview['matching'],
+    overview['coverage'],
+    'over',
+    salary['over'],
+    'rated',
+    rank['rated'],
+)

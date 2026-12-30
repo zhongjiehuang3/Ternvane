@@ -518,7 +518,10 @@ public final class Official {
         if (range != null && range.matches("bytes .*?/\\d+"))
             return Long.parseLong(range.substring(range.lastIndexOf('/') + 1));
         String length = header(headers, "content-length");
-        return length != null && length.matches("\\d+") ? Long.parseLong(length) : null;
+        if (length != null && length.matches("\\d+")) {
+            return Long.parseLong(length);
+        }
+        return null;
     }
 
     public static FileRef ref(Map<String, Object> row) {

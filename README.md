@@ -8,6 +8,8 @@ Ternvane is a Java MVC application on two Tomcat hosts. Both read the same MySQL
 
 **Interpreting the results** · The default population requires both `Worker (A rating)` and `Skilled Worker` on the same Home Office record. Counts use distinct name and location pairs. A licence alone says nothing about vacancies, CoS allocations, pay or willingness to sponsor an individual role. Average wages from annual accounts help prioritise research. They cannot establish or rule out a high-paying vacancy. Registration changes, overdue filings and financial movements are signals for investigation. They do not explain insolvency, licence removal or changes in recruitment.
 
+For development, see [Running locally](#running-locally), [Testing](#testing) and the [operations guide](docs/operations.md).
+
 ## Getting started
 
 Open the dashboard on its dedicated domain. The old www address redirects here. Watchlists, themes, thresholds and comparisons stored under the previous origin stay there. English is the default. Select **中文** in the toolbar or use `?lang=zh` to switch languages. Registered company names, source evidence, identifiers and reported figures retain their original values.
@@ -35,9 +37,9 @@ Ternvane collects only the sources listed here. Bulk files stay outside the web 
 
 ## Running locally
 
-Use JDK 21. The wrapper uses an installed Maven when available. Otherwise it uses `curl`, `shasum` and `tar` to download, verify and extract Maven. The first build fetches dependencies from Maven Central. ECharts 5.6.0 and its licence are bundled.
+Use JDK 21. The [Maven wrapper](mvnw) uses an installed Maven when available. Otherwise it uses `curl`, `shasum` and `tar` to download, verify and extract Maven. The first build fetches dependencies from Maven Central. ECharts 5.6.0 and its licence are bundled.
 
-Build and initialise the default SQLite database from the repository root. Use a separate local configuration and keep production credentials outside the checkout.
+From the repository root, build the application and initialise the default SQLite database at `data/radar.sqlite`. Use a separate local configuration and keep production credentials outside the checkout.
 
 ```sh
 ./mvnw -q package
@@ -83,7 +85,7 @@ Copy the [configuration example](ops/radar.example.properties) outside the repos
 | Key | Default or production option |
 |---|---|
 | `timezone` | `Europe/London` adjusts for daylight saving. |
-| `db.url`,`db.user`,`db.password` | Local builds default to `data/radar.sqlite`. Production verifies MySQL identity over TLS. |
+| `db.url`, `db.user`, `db.password` | Local builds default to `data/radar.sqlite`. Production verifies MySQL identity over TLS. |
 | `db.pool`,`db.migrate` | The production web pool uses four connections and disables migrations. The data service owns schema changes. |
 | `db.socket.timeout.ms` | The default is 180000 ms. Adjust for long-running jobs. |
 | `archive`,`archive.reserve.gib` | Local files use `data/archive`. Production uses `/var/lib/ternvane/archive` and reserves 8 GiB. Downloads stop if the reserve is reached. |
@@ -152,7 +154,15 @@ See the [operations guide](docs/operations.md). Both hosts share one production 
 
 ## Testing
 
-Run `./mvnw -q test` for the Java suite. With the local server running, use Node.js, `playwright-core` and Chrome to check bilingual navigation.
+### Local tests
+
+Run the Java tests from the repository root.
+
+```sh
+./mvnw -q test
+```
+
+With the local server running, use Node.js, `playwright-core` and Chrome to check bilingual navigation.
 
 ```sh
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --language-only

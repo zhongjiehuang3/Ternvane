@@ -143,6 +143,9 @@ public final class CompanyApi {
     }
 
     private static String text(JsonNode node, String property) {
-        return node.path(property).isTextual() ? node.path(property).textValue() : null;
+        if (node.path(property).isTextual()) {
+            return node.path(property).textValue();
+        }
+        return null;
     }
 }

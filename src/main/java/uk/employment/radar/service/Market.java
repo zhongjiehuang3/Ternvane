@@ -207,7 +207,10 @@ public final class Market {
             """,
                         id(view.snapshot, "file_id"),
                         view.day);
-        return row == null ? null : str(row, "observed_on");
+        if (row == null) {
+            return null;
+        }
+        return str(row, "observed_on");
     }
 
     @SuppressWarnings("unchecked")

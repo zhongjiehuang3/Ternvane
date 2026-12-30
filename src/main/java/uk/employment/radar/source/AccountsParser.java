@@ -546,7 +546,10 @@ public final class AccountsParser {
             if (Math.abs(scale) > 18) return null;
             double value = new BigDecimal(raw).scaleByPowerOfTen(scale).doubleValue();
             if (bracket || element.attr("sign").equals("-")) value = -Math.abs(value);
-            return Double.isFinite(value) && Math.abs(value) <= 1e18 ? value : null;
+            if (Double.isFinite(value) && Math.abs(value) <= 1e18) {
+                return value;
+            }
+            return null;
         } catch (NumberFormatException | ArithmeticException ignored) {
             return null;
         }

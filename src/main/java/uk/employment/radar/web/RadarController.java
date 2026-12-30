@@ -508,7 +508,10 @@ public final class RadarController extends HttpServlet {
         if (value == null) return "";
         var text = value instanceof String s ? s : value instanceof Number ? null : encode(value);
         if (text == null) return value;
-        return !text.isEmpty() && "=+-@\t\r\n".indexOf(text.charAt(0)) >= 0 ? "'" + text : text;
+        if (!text.isEmpty() && "=+-@\t\r\n".indexOf(text.charAt(0)) >= 0) {
+            return "'" + text;
+        }
+        return text;
     }
 
     private Market.Filter filter(HttpServletRequest req) {
@@ -593,7 +596,10 @@ public final class RadarController extends HttpServlet {
 
     private static String viewer(HttpServletRequest req) {
         String key = req.getHeader("X-Radar-Viewer");
-        return key != null && key.matches("[a-f0-9]{48}") ? hash(key) : null;
+        if (key != null && key.matches("[a-f0-9]{48}")) {
+            return hash(key);
+        }
+        return null;
     }
 
     private static long safeId(String value) {

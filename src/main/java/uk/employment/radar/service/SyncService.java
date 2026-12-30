@@ -549,10 +549,16 @@ public final class SyncService {
 
     public static String message(Throwable e) {
         String text = e.getMessage();
-        return text == null ? e.getClass().getSimpleName() : text;
+        if (text == null) {
+            return e.getClass().getSimpleName();
+        }
+        return text;
     }
 
     static String shorten(String text, int size) {
-        return text.length() > size ? text.substring(0, size) : text;
+        if (text.length() > size) {
+            return text.substring(0, size);
+        }
+        return text;
     }
 }

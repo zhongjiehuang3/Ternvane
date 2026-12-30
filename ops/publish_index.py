@@ -20,9 +20,7 @@ SOURCES = {
     "accounts": "https://download.companieshouse.gov.uk/en_accountsdata.html",
     "monthly": "https://download.companieshouse.gov.uk/en_monthlyaccountsdata.html",
 }
-DOMAINS = {urlsplit(u).hostname for u in SOURCES.values()} | {
-    "assets.publishing.service.gov.uk"
-}
+DOMAINS = {urlsplit(u).hostname for u in SOURCES.values()} | {"assets.publishing.service.gov.uk"}
 LIMIT = 12 * 1024 * 1024
 
 
@@ -50,17 +48,13 @@ class Index(HTMLParser):
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if tag == "time" and values.get("datetime"):
-            self.parts.append(
-                '<time datetime="' + escape(values["datetime"]) + '"></time>'
-            )
+            self.parts.append('<time datetime="' + escape(values["datetime"]) + '"></time>')
         if tag == "a":
             self.url = None
             href = values.get("href")
             if href:
                 href = urljoin(self.base, href)
-                if allowed(href) and urlsplit(href).path.lower().endswith(
-                    (".zip", ".csv")
-                ):
+                if allowed(href) and urlsplit(href).path.lower().endswith((".zip", ".csv")):
                     self.url = href
                     self.heading = []
 
@@ -73,18 +67,12 @@ class Index(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "a" and self.url:
             self.parts.append(
-                '<a href="'
-                + escape(self.url)
-                + '">'
-                + escape(" ".join(self.heading))
-                + "</a>"
+                '<a href="' + escape(self.url) + '">' + escape(" ".join(self.heading)) + "</a>"
             )
             self.url = None
 
     def compact(self):
-        return (
-            "\n".join(self.parts) + ("\nunavailable" if self.missing else "")
-        ).encode()
+        return ("\n".join(self.parts) + ("\nunavailable" if self.missing else "")).encode()
 
 
 def build_index(source):

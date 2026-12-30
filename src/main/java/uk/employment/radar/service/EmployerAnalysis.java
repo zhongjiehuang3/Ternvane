@@ -308,7 +308,10 @@ public final class EmployerAnalysis {
     }
 
     private static Double divide(Double dividend, Double divisor) {
-        return dividend == null || divisor == null || divisor <= 0 ? null : dividend / divisor;
+        if (dividend == null || divisor == null || divisor <= 0) {
+            return null;
+        }
+        return dividend / divisor;
     }
 
     private static void bump(Map<String, Long> counts, String key) {
@@ -352,7 +355,10 @@ public final class EmployerAnalysis {
     }
 
     private static String known(String value) {
-        return value == null || value.isBlank() ? "Unknown" : value;
+        if (value == null || value.isBlank()) {
+            return "Unknown";
+        }
+        return value;
     }
 
     public Map<String, Object> salary(
