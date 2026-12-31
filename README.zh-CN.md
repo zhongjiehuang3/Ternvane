@@ -172,3 +172,7 @@ node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --pages-only
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --interactions-only
 node ops/chart-smoke.cjs http://127.0.0.1:8765/ternvane/
 ```
+
+## 发布与恢复
+
+固定使用 `ternvane.war`，Maven 使用 `current`。每次发布记录 Git 提交、UTC 时间和包摘要。来源快照的日期用于识别原始数据，随数据独立备份到服务器外。

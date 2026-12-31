@@ -181,3 +181,7 @@ node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --pages-only
 node ops/browser-smoke.cjs http://127.0.0.1:8765/ternvane/ --interactions-only
 node ops/chart-smoke.cjs http://127.0.0.1:8765/ternvane/
 ```
+
+## Release and recovery
+
+Keep `ternvane.war` and use `current` for Maven. Record the Git commit, UTC release time and package digest. The dates of source snapshots describe the underlying data. Preserve them independently of the application in dated, off-host backups.

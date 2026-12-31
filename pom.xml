@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>uk.employment</groupId>
   <artifactId>ternvane</artifactId>
-  <version>1.0.0</version>
+  <version>current</version>
   <packaging>war</packaging>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
