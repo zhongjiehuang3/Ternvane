@@ -3,8 +3,8 @@
 # Java owns the schedule, timezone, slot checks, command processing and all writes.
 set -u
 next=${RUNTIME_DIRECTORY:?}/next
-if ! state=$(/usr/bin/timeout 8 /usr/bin/mysql --defaults-file=/etc/ternvane/client.cnf \
-        --no-login-paths --connect-timeout=4 --batch --skip-column-names ternvane <<'SQL'
+if ! probe=$(/usr/bin/timeout 8 /usr/bin/mysql --defaults-file=/etc/ternvane/client.cnf \
+        --no-login-paths --connect-timeout=4 --batch --skip-column-names ternvane 2>&1 <<'SQL'
 SELECT CASE
   WHEN IS_FREE_LOCK('employment_radar_ingest_v1') = 0 THEN 'BUSY'
   WHEN EXISTS (SELECT 1 FROM admin_commands WHERE command_status='QUEUED'
@@ -12,11 +12,29 @@ SELECT CASE
     OR EXISTS (SELECT 1 FROM data_sync_runs WHERE status='RUNNING') THEN 'WORK'
   ELSE 'IDLE'
 END;
+SELECT @@max_connections;
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
 SQL
 ); then
+    # Do not turn an exhausted pool into another connection attempt.
+    if [[ $probe == *"ERROR 1040 "* || $probe == *"ERROR 1203 "* ]]; then
+        echo 'Shared database busy. Waiting for the next timer tick.' >&2
+        exit 1
+    fi
     # The Java worker has its own JDBC connection and trust store.
     echo 'Queue probe failed. Checking work through the Java scheduler.' >&2
     exit 0
+fi
+# This probe itself releases one slot. Ingestion uses a lock connection
+# and a work connection. Leave at least two other slots for live traffic.
+{
+    read -r state
+    read -r limit
+    read -r metric used
+} <<<"$probe"
+if [[ $metric == Threads_connected && $limit =~ ^[0-9]+$ && $used =~ ^[0-9]+$ ]] &&
+    (( limit - used < 3 )); then
+    exit 1
 fi
 case "$state" in
     BUSY) exit 1 ;;

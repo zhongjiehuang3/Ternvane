@@ -90,8 +90,9 @@ public final class SponsorRegister {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
             file.seek(size - 1);
             int last = file.read();
-            if (last != '\n' && last != '\r')
+            if (last != '\n' && last != '\r') {
                 throw new IOException("Sponsor CSV has an incomplete final line");
+            }
         }
         SortedMap<String, Organisation> organisations = new TreeMap<>();
         long count = 0, duplicates = 0, missingTown = 0, missingCounty = 0, nonstandard = 0;
@@ -101,14 +102,16 @@ public final class SponsorRegister {
             if (!iterator.hasNext()) throw new IOException("Missing CSV header");
             var header = iterator.next().stream().map(Text::norm).toList();
             if (!header.equals(
-                    List.of("ORGANISATION NAME", "TOWN CITY", "COUNTY", "TYPE RATING", "ROUTE")))
+                    List.of("ORGANISATION NAME", "TOWN CITY", "COUNTY", "TYPE RATING", "ROUTE"))) {
                 throw new IOException("Unexpected Sponsor Register CSV columns");
+            }
             while (iterator.hasNext()) {
                 var row = iterator.next();
-                if (row.size() != 5)
+                if (row.size() != 5) {
                     throw new IOException(
                             "Unexpected Sponsor Register CSV row width at "
                                     + row.getRecordNumber());
+                }
                 String name = Text.tidy(row.get(0)),
                         town = Text.tidy(row.get(1)),
                         county = Text.tidy(row.get(2));
@@ -120,10 +123,11 @@ public final class SponsorRegister {
                         || town.length() > 250
                         || county.length() > 250
                         || rating.length() > 150
-                        || route.length() > 200)
+                        || route.length() > 200) {
                     throw new IOException(
                             "Invalid required field in Sponsor Register row "
                                     + row.getRecordNumber());
+                }
                 var org = new Organisation(name, town, county, new TreeSet<>());
                 var record = organisations.computeIfAbsent(org.identity(), ignored -> org);
                 if (!record.pairs.add(new Pair(rating, route))) duplicates++;
@@ -139,8 +143,9 @@ public final class SponsorRegister {
         organisations.forEach(
                 (key, org) -> {
                     sha.update((key + "\n").getBytes(StandardCharsets.UTF_8));
-                    for (var pair : org.pairs)
+                    for (var pair : org.pairs) {
                         sha.update((pair.key() + "\n").getBytes(StandardCharsets.UTF_8));
+                    }
                 });
         return new Readout(
                 organisations,
@@ -158,8 +163,9 @@ public final class SponsorRegister {
         int minimum = db.config.integer("sponsor.minimum.rows", 1000);
         if (data.rows < minimum
                 || data.nonstandardRatings > data.rows / 40
-                || data.organisations.values().stream().noneMatch(Organisation::aSkilled))
+                || data.organisations.values().stream().noneMatch(Organisation::aSkilled)) {
             throw new IOException("Sponsor file failed the minimum coverage or rating checks");
+        }
         return db.transaction(c -> accept(c, file, data));
     }
 
@@ -174,16 +180,19 @@ public final class SponsorRegister {
         String day = file.day();
         Long before = previous == null ? null : id(previous, "file_id");
         if (previous != null) {
-            if (before == file.id())
+            if (before == file.id()) {
                 return new Outcome(false, data.rows, "Source file already applied");
-            if (day.compareTo(str(previous, "published_on")) <= 0)
+            }
+            if (day.compareTo(str(previous, "published_on")) <= 0) {
                 throw new IllegalArgumentException(
                         "Register revision is not newer than the active snapshot");
+            }
             double minRatio = 1 - db.config.integer("sponsor.max.drop.percent", 3) / 100.0;
             if (data.rows < id(previous, "rows_count") * minRatio
-                    || data.organisations.size() < id(previous, "roster_count") * minRatio)
+                    || data.organisations.size() < id(previous, "roster_count") * minRatio) {
                 throw new IllegalArgumentException(
                         "Register size fell beyond the data-quality tolerance. Review the archived file.");
+            }
         }
         long skilled = 0, a = 0;
         Map<String, Long> ratings = new TreeMap<>(), routes = new TreeMap<>();
@@ -196,9 +205,10 @@ public final class SponsorRegister {
         if (previous != null) {
             double permitted = 1 - db.config.integer("sponsor.max.drop.percent", 3) / 100.0;
             if (skilled < id(previous, "skilled_count") * permitted
-                    || a < id(previous, "a_skilled_count") * permitted)
+                    || a < id(previous, "a_skilled_count") * permitted) {
                 throw new IllegalArgumentException(
                         "Skilled Worker coverage fell unexpectedly. No changes applied.");
+            }
         }
         boolean changed =
                 previous == null || !data.fingerprint.equals(str(previous, "fingerprint"));
@@ -207,14 +217,16 @@ public final class SponsorRegister {
             var check =
                     one(
                             c,
-                            "SELECT COUNT(*) AS total,SUM(skilled_worker) AS skilled,SUM(a_worker) AS eligible FROM sponsor_roster WHERE end_on IS NULL");
+                            "SELECT COUNT(*) AS total,SUM(skilled_worker) AS skilled,SUM(a_worker) AS eligible"
+                                    + " FROM sponsor_roster WHERE end_on IS NULL");
             if (id(check, "total") != data.organisations.size()
                     || id(check, "skilled") != skilled
                     || id(check, "eligible") != a
                     || number(c, "SELECT COUNT(*) FROM sponsor_records WHERE end_on IS NULL")
-                            != data.rows - data.duplicates)
+                            != data.rows - data.duplicates) {
                 throw new IllegalArgumentException(
                         "Roster integrity check failed. No changes applied.");
+            }
         }
         update(
                 c,
@@ -295,8 +307,9 @@ public final class SponsorRegister {
                                     c,
                                     "SELECT org_id,rating,route_name FROM sponsor_records WHERE end_on IS NULL");
                     var rs = st.executeQuery()) {
-                while (rs.next())
+                while (rs.next()) {
                     byId.get(rs.getLong(1)).pairs.add(new Pair(rs.getString(2), rs.getString(3)));
+                }
             }
         }
         Set<String> newKeys = new HashSet<>();
@@ -305,7 +318,7 @@ public final class SponsorRegister {
                         db.ignore()
                                 + " INTO organisations(identity_key,name,search_name,town,county,town_key,county_key,first_seen) VALUES (?,?,?,?,?,?,?,?)")) {
             int pending = 0;
-            for (var entry : incoming.entrySet())
+            for (var entry : incoming.entrySet()) {
                 if (!known.containsKey(entry.getKey())) {
                     Organisation o = entry.getValue();
                     newKeys.add(entry.getKey());
@@ -322,6 +335,7 @@ public final class SponsorRegister {
                     st.addBatch();
                     if (++pending % 1000 == 0) st.executeBatch();
                 }
+            }
             st.executeBatch();
         }
         if (!newKeys.isEmpty()) {
@@ -371,11 +385,14 @@ public final class SponsorRegister {
                         encode(org.ratings()),
                         encode(org.routes()));
                 Set<Pair> before = old == null ? Set.of() : old.pairs;
-                for (Pair pair : before)
+                for (Pair pair : before) {
                     if (!org.pairs.contains(pair)) batch(endPair, file.day(), id, hash(pair.key()));
-                for (Pair pair : org.pairs)
-                    if (!before.contains(pair))
+                }
+                for (Pair pair : org.pairs) {
+                    if (!before.contains(pair)) {
                         batch(startPair, id, hash(pair.key()), file.day(), pair.rating, pair.route);
+                    }
+                }
                 if (!baseline && old == null) {
                     event(
                             events,
@@ -391,7 +408,7 @@ public final class SponsorRegister {
                             .add(org);
                 } else if (old != null) {
                     Set<String> changes = difference(before, org.pairs);
-                    for (String change : changes)
+                    for (String change : changes) {
                         event(
                                 events,
                                 id,
@@ -402,8 +419,11 @@ public final class SponsorRegister {
                                 org.pairs,
                                 org.town,
                                 org.county);
+                    }
                 }
-                if (++pending % 700 == 0) for (var statement : statements) statement.executeBatch();
+                if (++pending % 700 == 0) {
+                    for (var statement : statements) statement.executeBatch();
+                }
             }
             if (!baseline
                     && active.size()
@@ -413,23 +433,27 @@ public final class SponsorRegister {
                                             incoming.size()
                                                     * db.config.integer(
                                                             "sponsor.max.exits.percent", 2)
-                                                    / 100.0)))
+                                                    / 100.0))) {
                 throw new IllegalArgumentException(
                         "Exceptional number of absences. Verify the file before import.");
+            }
             for (Old old : active.values()) {
                 batch(endRoster, file.day(), old.id);
                 for (Pair pair : old.pairs) batch(endPair, file.day(), old.id, hash(pair.key()));
                 event(events, old.id, null, file, "EXIT", old.pairs, null, old.town, old.county);
                 removed.computeIfAbsent(Text.key(old.name), ignored -> new ArrayList<>()).add(old);
-                if (++pending % 700 == 0) for (var statement : statements) statement.executeBatch();
+                if (++pending % 700 == 0) {
+                    for (var statement : statements) statement.executeBatch();
+                }
             }
             for (var entry : removed.entrySet()) {
                 var newPlaces = added.get(entry.getKey());
-                if (entry.getValue().size() != 1 || newPlaces == null || newPlaces.size() != 1)
+                if (entry.getValue().size() != 1 || newPlaces == null || newPlaces.size() != 1) {
                     continue;
+                }
                 Old old = entry.getValue().getFirst();
                 var org = newPlaces.getFirst();
-                if (old.pairs.equals(org.pairs))
+                if (old.pairs.equals(org.pairs)) {
                     event(
                             events,
                             known.get(org.identity()),
@@ -440,6 +464,7 @@ public final class SponsorRegister {
                             object("town", org.town, "county", org.county),
                             org.town,
                             org.county);
+                }
             }
             for (var statement : statements) statement.executeBatch();
         }
@@ -452,22 +477,27 @@ public final class SponsorRegister {
             if (pair.rating.equals(A)
                     && after.contains(new Pair(B, pair.route))
                     && !after.contains(pair)
-                    && !before.contains(new Pair(B, pair.route))) events.add("A_TO_B");
+                    && !before.contains(new Pair(B, pair.route))) {
+                events.add("A_TO_B");
+            }
             if (pair.rating.equals(B)
                     && after.contains(new Pair(A, pair.route))
                     && !after.contains(pair)
-                    && !before.contains(new Pair(A, pair.route))) events.add("B_TO_A");
+                    && !before.contains(new Pair(A, pair.route))) {
+                events.add("B_TO_A");
+            }
             shrank |= !after.contains(pair);
         }
         for (Pair pair : after) grew |= !before.contains(pair);
         boolean oldSkilled = before.stream().anyMatch(pair -> pair.route.equals(SKILLED));
         boolean newSkilled = after.stream().anyMatch(pair -> pair.route.equals(SKILLED));
         if (oldSkilled != newSkilled) events.add(newSkilled ? "SKILLED_ADDED" : "SKILLED_REMOVED");
-        if (!before.equals(after) && events.isEmpty() && (grew || shrank))
+        if (!before.equals(after) && events.isEmpty() && (grew || shrank)) {
             events.add(
                     labels(before, true).equals(labels(after, true))
                             ? "ROUTES_CHANGED"
                             : "RATING_CHANGED");
+        }
         return events;
     }
 

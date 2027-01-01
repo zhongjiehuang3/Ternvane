@@ -55,11 +55,12 @@ public final class Text {
     public static Legal legal(String name) {
         String full = norm(name);
         for (String ending : ENDINGS) {
-            if (full.endsWith(ending))
+            if (full.endsWith(ending)) {
                 return new Legal(
                         full,
                         full.substring(0, full.length() - ending.length()),
                         SUFFIXES.get(ending));
+            }
         }
         return new Legal(full, full, "");
     }

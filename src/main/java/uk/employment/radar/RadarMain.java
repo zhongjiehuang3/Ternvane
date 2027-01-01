@@ -10,9 +10,10 @@ public final class RadarMain {
     private RadarMain() {}
 
     public static void main(String[] args) throws Exception {
-        if (args.length == 0)
+        if (args.length == 0) {
             throw new IllegalArgumentException(
                     "Usage: radar serve | sync <task> | once [next-wake-file] | daemon | rollback-sponsor");
+        }
         if (args[0].equals("serve")) {
             LocalTomcat.serve(Arrays.copyOfRange(args, 1, args.length));
             return;
@@ -25,8 +26,9 @@ public final class RadarMain {
                     if (!new SyncService(db).sync(args[1], null)) System.exit(1);
                 }
                 case "once" -> {
-                    if (args.length > 2)
+                    if (args.length > 2) {
                         throw new IllegalArgumentException("Usage: radar once [next-wake-file]");
+                    }
                     var scheduler = new Scheduler(db);
                     Path next = args.length == 2 ? Path.of(args[1]).toAbsolutePath() : null;
                     if (next != null) Files.deleteIfExists(next);

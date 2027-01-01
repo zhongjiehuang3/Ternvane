@@ -30,6 +30,7 @@ public final class Db implements AutoCloseable {
         HikariConfig settings = new HikariConfig();
         settings.setJdbcUrl(config.url);
         if (config.mysql) {
+            settings.setDriverClassName("com.mysql.cj.jdbc.Driver");
             settings.setUsername(config.user);
             settings.setPassword(config.password);
             settings.addDataSourceProperty("rewriteBatchedStatements", "true");
@@ -43,7 +44,8 @@ public final class Db implements AutoCloseable {
         }
         settings.setMinimumIdle(0);
         settings.setMaximumPoolSize(config.integer("db.pool", 5));
-        settings.setConnectionTimeout(10_000);
+        // The Tokyo host uses a longer timeout for the cross-region database connection.
+        settings.setConnectionTimeout("4".equals(config.get("node.name", "")) ? 16_000 : 10_000);
         settings.setPoolName("radar-db");
         pool = new HikariDataSource(settings);
         try {
@@ -66,8 +68,9 @@ public final class Db implements AutoCloseable {
     private void ensureSchema() throws IOException, SQLException {
         try (var connection = open()) {
             if (config.mysql
-                    && number(connection, "SELECT GET_LOCK('employment_radar_schema_v1', 30)") != 1)
+                    && number(connection, "SELECT GET_LOCK('employment_radar_schema_v1', 30)") != 1) {
                 throw new SQLException("Unable to acquire schema lock");
+            }
             try {
                 try (var tables =
                         connection
@@ -77,8 +80,13 @@ public final class Db implements AutoCloseable {
                     if (tables.next()
                             && one(
                                             connection,
-                                            "SELECT setting_value FROM system_settings WHERE setting_key='schema.version' AND setting_value='5'")
-                                    != null) return;
+                                            "SELECT setting_value FROM system_settings"
+                                                    + " WHERE setting_key='schema.version' AND setting_value='5'"
+                                                    + " AND EXISTS (SELECT 1 FROM system_settings"
+                                                    + " WHERE setting_key='schema.scan')")
+                                    != null) {
+                        return;
+                    }
                 }
                 String ddl;
                 try (var input =
@@ -102,17 +110,49 @@ public final class Db implements AutoCloseable {
                         if (!command.isBlank()) statement.execute(command);
                     }
                 }
-                if (config.mysql)
+                index(connection, "data_sync_runs", "run_slot", "slot");
+                index(connection, "hiring_scan", "scan_due", "due_at");
+                index(connection, "hiring_scan", "scan_order", "priority,due_at,org_id");
+                // This extension is additive. Do not rebuild v5 tables or invalidate an existing index.
+                index(
+                        connection,
+                        "employer_demands",
+                        "demand_lookup",
+                        "source_id,reference_key,closed_on");
+                index(connection, "employer_demands", "demand_active", "closed_on,kind,observed_on");
+                index(connection, "employer_demands", "demand_month", "observed_on,sector");
+                update(
+                        connection,
+                        ignore() + " INTO system_settings VALUES ('schema.demands','ready',?)",
+                        now());
+                update(
+                        connection,
+                        ignore() + " INTO system_settings VALUES ('schema.hiring','ready',?)",
+                        now());
+                update(
+                        connection,
+                        ignore() + " INTO system_settings VALUES ('schema.scan','ready',?)",
+                        now());
+                if (one(
+                                connection,
+                                "SELECT setting_value FROM system_settings"
+                                        + " WHERE setting_key='schema.version' AND setting_value='5'")
+                        != null) {
+                    return;
+                }
+                if (config.mysql) {
                     update(
                             connection,
                             "ALTER TABLE industry_metrics MODIFY COLUMN sic VARCHAR(12) NOT NULL");
+                }
                 if (one(
                                 connection,
                                 "SELECT setting_value FROM system_settings WHERE setting_key='schema.version' AND setting_value='4'")
-                        == null)
+                        == null) {
                     update(
                             connection,
                             "DELETE FROM system_settings WHERE setting_key='market.index'");
+                }
                 index(connection, "market_index", "mi_company", "company_number");
                 index(connection, "market_index", "mi_search", "search_name,id");
                 index(connection, "market_index", "mi_sic", "sic");
@@ -163,8 +203,9 @@ public final class Db implements AutoCloseable {
                         "UPDATE system_settings SET setting_value='5',updated_at=? WHERE setting_key='schema.version'",
                         now());
             } finally {
-                if (config.mysql)
+                if (config.mysql) {
                     number(connection, "SELECT RELEASE_LOCK('employment_radar_schema_v1')");
+                }
             }
         }
     }
@@ -250,10 +291,11 @@ public final class Db implements AutoCloseable {
             var metadata = result.getMetaData();
             while (result.next()) {
                 Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 1; i <= metadata.getColumnCount(); i++)
+                for (int i = 1; i <= metadata.getColumnCount(); i++) {
                     row.put(
                             metadata.getColumnLabel(i).toLowerCase(Locale.ROOT),
                             result.getObject(i));
+                }
                 rows.add(row);
             }
             return rows;
@@ -311,8 +353,9 @@ public final class Db implements AutoCloseable {
 
     public static Map<String, Object> object(Object... keysAndValues) {
         Map<String, Object> values = new LinkedHashMap<>();
-        for (int i = 0; i < keysAndValues.length; i += 2)
+        for (int i = 0; i < keysAndValues.length; i += 2) {
             values.put((String) keysAndValues[i], keysAndValues[i + 1]);
+        }
         return values;
     }
 

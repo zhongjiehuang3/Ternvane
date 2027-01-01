@@ -160,3 +160,35 @@ CREATE TABLE IF NOT EXISTS accounts_batches (
 CREATE TABLE IF NOT EXISTS accounts_targets (
   company_number VARCHAR(12) PRIMARY KEY, first_batch BIGINT NOT NULL
 ) @table@;
+CREATE TABLE IF NOT EXISTS employer_demands (
+  id @id@, source_id VARCHAR(30) NOT NULL, reference_key VARCHAR(175) NOT NULL,
+  org_id BIGINT, organisation VARCHAR(300) NOT NULL, kind VARCHAR(16) NOT NULL,
+  sector VARCHAR(40) NOT NULL, tag VARCHAR(64) NOT NULL, title VARCHAR(450) NOT NULL,
+  source_url VARCHAR(360) NOT NULL, published_at VARCHAR(32) NOT NULL,
+  deadline VARCHAR(32), first_seen VARCHAR(10) NOT NULL, observed_on VARCHAR(10) NOT NULL,
+  last_seen VARCHAR(10) NOT NULL, closed_on VARCHAR(10), close_reason VARCHAR(25),
+  fingerprint CHAR(64) NOT NULL, evidence TEXT, event_kind VARCHAR(12) NOT NULL
+) @table@;
+CREATE TABLE IF NOT EXISTS demand_monthly (
+  month_key VARCHAR(7) NOT NULL, kind VARCHAR(16) NOT NULL, sector VARCHAR(40) NOT NULL,
+  additions BIGINT NOT NULL, revisions BIGINT NOT NULL, withdrawals BIGINT NOT NULL,
+  PRIMARY KEY(month_key,kind,sector)
+) @table@;
+CREATE TABLE IF NOT EXISTS storage_daily (
+  observed_on VARCHAR(10) PRIMARY KEY, measured_at VARCHAR(32) NOT NULL,
+  data_bytes BIGINT NOT NULL, index_bytes BIGINT NOT NULL, archive_bytes BIGINT NOT NULL,
+  free_bytes BIGINT NOT NULL, reserve_bytes BIGINT NOT NULL, warning_bytes BIGINT NOT NULL,
+  alert_level VARCHAR(12) NOT NULL, actions TEXT NOT NULL
+) @table@;
+CREATE TABLE IF NOT EXISTS hiring_boards (
+  source_id VARCHAR(30) PRIMARY KEY, org_id BIGINT NOT NULL, company_number VARCHAR(12) NOT NULL,
+  employer VARCHAR(180) NOT NULL, provider VARCHAR(16) NOT NULL, slug VARCHAR(90) NOT NULL,
+  discovered_by VARCHAR(40) NOT NULL, discovered_on VARCHAR(10) NOT NULL,
+  UNIQUE(provider,slug)
+) @table@;
+
+CREATE TABLE IF NOT EXISTS hiring_scan (
+  org_id BIGINT PRIMARY KEY, company_number VARCHAR(12) NOT NULL, name_key VARCHAR(60) NOT NULL,
+  hints TEXT NOT NULL, priority INTEGER NOT NULL, due_at VARCHAR(32) NOT NULL,
+  checked_on VARCHAR(10), scan_state VARCHAR(12) NOT NULL
+) @table@;

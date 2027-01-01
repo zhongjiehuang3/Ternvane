@@ -3,6 +3,7 @@ package uk.employment.radar.service;
 import uk.employment.radar.Config;
 import uk.employment.radar.model.Db;
 import uk.employment.radar.source.CompanyApi;
+import uk.employment.radar.source.Hiring;
 
 import java.sql.SQLException;
 import java.time.*;
@@ -23,6 +24,8 @@ public final class Scheduler {
         plan.put("sponsor", "18:00");
         plan.put("match", "20:00");
         plan.put("charts", "21:00");
+        plan.put("demand", "21:25");
+        plan.put("maintenance", "21:50");
         plan.put("report", "22:00");
         plan.put("retry", "23:00");
         DEFAULTS = Collections.unmodifiableMap(plan);
@@ -52,9 +55,9 @@ public final class Scheduler {
                                         update(
                                                 c,
                                                 """
-                UPDATE admin_commands SET command_status='FAILED', outcome='Interrupted. Inspect runs before repeating', finished_at=?
-                WHERE command_status='RUNNING' AND queued_at<?
-                """,
+                        UPDATE admin_commands SET command_status='FAILED', outcome='Interrupted. Inspect runs before repeating', finished_at=?
+                        WHERE command_status='RUNNING' AND queued_at<?
+                        """,
                                                 now(),
                                                 Instant.now()
                                                         .minus(Duration.ofMinutes(5))
@@ -82,7 +85,8 @@ public final class Scheduler {
                                     c ->
                                             number(
                                                     c,
-                                                    "SELECT COUNT(*) FROM data_sync_runs WHERE slot=?",
+                                                    "SELECT COUNT(*) FROM data_sync_runs WHERE"
+                                                        + " slot=?",
                                                     slot))
                             > 0;
             LocalDateTime local = (recorded ? day.plusDays(1) : day).atTime(time);
@@ -94,6 +98,10 @@ public final class Scheduler {
                             : local.atZone(now.getZone()).toInstant();
             if (!target.isAfter(now.toInstant())) return Instant.EPOCH;
             if (target.isBefore(next)) next = target;
+        }
+        if (exploring(times)) {
+            var batch = Instant.ofEpochSecond((now.toEpochSecond() / 600 + 1) * 600);
+            if (batch.isBefore(next)) next = batch;
         }
         return next;
     }
@@ -116,6 +124,11 @@ public final class Scheduler {
         }
     }
 
+    private boolean exploring(Map<String, String> times) {
+        return !"off".equalsIgnoreCase(times.get("demand"))
+                && db.config.integer("hiring.batch.seconds", 150) > 0;
+    }
+
     public void tick() throws Exception {
         var now = ZonedDateTime.now(db.config.zone);
         String today = now.toLocalDate().toString();
@@ -128,17 +141,19 @@ public final class Scheduler {
             if (now.toLocalTime().isBefore(time)) continue;
             String slot = today + "/" + task;
             if (db.read(c -> number(c, "SELECT COUNT(*) FROM data_sync_runs WHERE slot=?", slot))
-                    > 0) continue;
+                    > 0) {
+                continue;
+            }
             if (task.equals("retry")
                     && db.read(
                                     c ->
                                             number(
                                                     c,
                                                     """
-                    SELECT COUNT(*) FROM data_sync_runs r WHERE r.id IN (
-                    SELECT MAX(id) FROM data_sync_runs WHERE started_at>=? GROUP BY source_id)
-                    AND r.status='FAILED'
-                    """,
+                        SELECT COUNT(*) FROM data_sync_runs r WHERE r.id IN (
+                        SELECT MAX(id) FROM data_sync_runs WHERE started_at>=? GROUP BY source_id)
+                        AND r.status='FAILED'
+                        """,
                                                     now.toLocalDate()
                                                             .atStartOfDay(db.config.zone)
                                                             .toInstant()
@@ -155,7 +170,37 @@ public final class Scheduler {
                                                         "No unresolved failure for this cycle",
                                                         null,
                                                         null)));
-            } else sync.sync(task, slot);
+            } else {
+                sync.sync(task, slot);
+            }
+        }
+        // Run short, resumable batches after scheduled work. Yield to imminent daily jobs.
+        if (exploring(times) && new Hiring(db).due()) {
+            long bucket = Instant.now().getEpochSecond() / 600;
+            String scanSlot = "explore/" + bucket;
+            var clock = ZonedDateTime.now(db.config.zone);
+            boolean imminent =
+                    times.values().stream()
+                            .filter(t -> !"off".equalsIgnoreCase(t))
+                            .map(LocalTime::parse)
+                            .mapToLong(
+                                    t ->
+                                            Math.floorMod(
+                                                    t.toSecondOfDay()
+                                                            - clock.toLocalTime().toSecondOfDay(),
+                                                    86400))
+                            .anyMatch(delta -> delta <= 270);
+            if (!imminent
+                    && db.read(
+                                    c ->
+                                            one(
+                                                    c,
+                                                    "SELECT id FROM data_sync_runs WHERE slot=?"
+                                                        + " LIMIT 1",
+                                                    scanSlot))
+                            == null) {
+                sync.sync("explore", scanSlot);
+            }
         }
         if (api.enabled() && now.toLocalTime().isAfter(API_TIME)) {
             String slot = today + "/api";
@@ -175,20 +220,21 @@ public final class Scheduler {
                                                                     rows(
                                                                             c,
                                                                             """
-                            SELECT DISTINCT m.company_number FROM risk_events r
-                            JOIN company_identity_matches m ON m.org_id=r.org_id AND m.end_on IS NULL
-                            WHERE r.closed_on IS NULL AND m.company_number IS NOT NULL
-                            AND NOT EXISTS (SELECT 1 FROM api_cache q WHERE q.resource_key=CONCAT('/company/',m.company_number) AND q.stored_at>=?)
-                            ORDER BY m.company_number LIMIT 5
-                            """,
+                        SELECT DISTINCT m.company_number FROM risk_events r
+                        JOIN company_identity_matches m ON m.org_id=r.org_id AND m.end_on IS NULL
+                        WHERE r.closed_on IS NULL AND m.company_number IS NOT NULL
+                        AND NOT EXISTS (SELECT 1 FROM api_cache q WHERE q.resource_key=CONCAT('/company/',m.company_number) AND q.stored_at>=?)
+                        ORDER BY m.company_number LIMIT 5
+                        """,
                                                                             Instant.now()
                                                                                     .minus(
                                                                                             Duration
                                                                                                     .ofDays(
                                                                                                             7))
                                                                                     .toString()));
-                                            for (var profile : list)
+                                            for (var profile : list) {
                                                 api.verify(str(profile, "company_number"));
+                                            }
                                             return new SyncService.Result(
                                                     list.isEmpty() ? "NO_DATA_CHANGE" : "UPDATED",
                                                     "Supplemental checks: " + list.size(),
@@ -205,30 +251,36 @@ public final class Scheduler {
                         c ->
                                 one(
                                         c,
-                                        "SELECT * FROM admin_commands WHERE command_status='QUEUED' ORDER BY id LIMIT 1"));
+                                        "SELECT * FROM admin_commands WHERE command_status='QUEUED'"
+                                            + " ORDER BY id LIMIT 1"));
         if (waiting == null) return;
         long id = id(waiting, "id");
         if (!db.transaction(
                 c ->
                         update(
                                         c,
-                                        "UPDATE admin_commands SET command_status='RUNNING' WHERE id=? AND command_status='QUEUED'",
+                                        "UPDATE admin_commands SET command_status='RUNNING' WHERE"
+                                            + " id=? AND command_status='QUEUED'",
                                         id)
-                                == 1)) return;
+                                == 1)) {
+            return;
+        }
         try {
             var args = JSON.readTree(str(waiting, "arguments"));
             switch (str(waiting, "command_type")) {
                 case "sync" -> {
-                    if (!sync.sync(args.path("task").asText(), "manual/" + id))
+                    if (!sync.sync(args.path("task").asText(), "manual/" + id)) {
                         throw new IllegalStateException(
                                 "Sync busy or a stage failed. See sync runs.");
+                    }
                 }
                 case "rollback" -> {
                     sync.rollbackSponsor();
                     if (!sync.sync("charts", "manual/" + id)
-                            || !sync.sync("report", "manual-report/" + id))
+                            || !sync.sync("report", "manual-report/" + id)) {
                         throw new IllegalStateException(
                                 "Register restored. Check the follow-up calculation.");
+                    }
                 }
                 case "verify" -> {
                     if (!sync.exclusive(
@@ -243,20 +295,25 @@ public final class Scheduler {
                                                     "Cached supplemental Companies House facts",
                                                     null,
                                                     1L);
-                                        }))
+                                        })) {
                                     throw new IllegalStateException(
                                             "Companies House verification failed. See sync runs.");
-                            })) throw new IllegalStateException("Sync is busy");
+                                }
+                            })) {
+                        throw new IllegalStateException("Sync is busy");
+                    }
                 }
                 case "review" -> {
                     long org = args.path("organisation").asLong();
                     String company = args.path("number").asText("");
                     String note = args.path("note").asText("");
-                    if (!sync.exclusive(() -> saveReview(org, company, note)))
+                    if (!sync.exclusive(() -> saveReview(org, company, note))) {
                         throw new IllegalStateException("Sync is busy");
-                    if (!sync.sync("match", "manual/" + id))
+                    }
+                    if (!sync.sync("match", "manual/" + id)) {
                         throw new IllegalStateException(
                                 "Review saved. Match sync needs attention.");
+                    }
                 }
                 default -> throw new IllegalArgumentException("Unknown administrative request");
             }
@@ -267,20 +324,25 @@ public final class Scheduler {
     }
 
     private void saveReview(long org, String company, String note) throws Exception {
-        if (!company.isBlank() && !company.matches("[A-Z0-9]{8}"))
+        if (!company.isBlank() && !company.matches("[A-Z0-9]{8}")) {
             throw new IllegalArgumentException("Invalid company number");
+        }
         db.transaction(
                 c -> {
-                    if (number(c, "SELECT COUNT(*) FROM organisations WHERE id=?", org) != 1)
+                    if (number(c, "SELECT COUNT(*) FROM organisations WHERE id=?", org) != 1) {
                         throw new IllegalArgumentException("Organisation unknown");
+                    }
                     if (!company.isBlank()
                             && number(
                                             c,
-                                            "SELECT COUNT(*) FROM company_profiles WHERE company_number=?",
+                                            "SELECT COUNT(*) FROM company_profiles WHERE"
+                                                + " company_number=?",
                                             company)
-                                    != 1)
+                                    != 1) {
                         throw new IllegalArgumentException(
-                                "Choose a verified company candidate from the archived bulk profile");
+                                "Choose a verified company candidate from the archived bulk"
+                                    + " profile");
+                    }
                     String day = db.config.today().toString();
                     update(
                             c,
@@ -304,7 +366,8 @@ public final class Scheduler {
                 c ->
                         update(
                                 c,
-                                "UPDATE admin_commands SET command_status=?,outcome=?,finished_at=? WHERE id=?",
+                                "UPDATE admin_commands SET command_status=?,outcome=?,finished_at=?"
+                                    + " WHERE id=?",
                                 status,
                                 outcome,
                                 now(),

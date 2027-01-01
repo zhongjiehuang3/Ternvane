@@ -90,8 +90,9 @@ public final class BasicCompanies {
             Candidate high = options.getFirst();
             if (options.size() > 1
                     && high.confidence - options.get(1).confidence < .075
-                    && (high.confidence >= .90 || options.get(1).confidence >= .80))
+                    && (high.confidence >= .90 || options.get(1).confidence >= .80)) {
                 return new Decision(null, "CONFLICT", high.confidence, options);
+            }
             if (!high.eligible) return new Decision(null, "REVIEW", high.confidence, options);
             return new Decision(high.number, high.method, high.confidence, options);
         }
@@ -189,11 +190,12 @@ public final class BasicCompanies {
                                             target.legal.core(), ignored -> new ArrayList<>())
                                     .add(target);
                             String prefix = Text.prefix(target.legal.core());
-                            if (!prefix.isEmpty() && !target.town.isEmpty())
+                            if (!prefix.isEmpty() && !target.town.isEmpty()) {
                                 fuzzy.computeIfAbsent(
                                                 target.town + "|" + prefix,
                                                 ignored -> new ArrayList<>())
                                         .add(target);
+                            }
                         }
                     }
                     return null;
@@ -215,7 +217,7 @@ public final class BasicCompanies {
                             String town = Text.norm(officialTown);
                             String county = Text.norm(value(row, "RegAddress.County"));
                             var exact = byName.get(legal.core());
-                            if (exact != null)
+                            if (exact != null) {
                                 for (var target : exact) {
                                     boolean sameTown = !town.isEmpty() && town.equals(target.town);
                                     boolean sameCounty =
@@ -231,14 +233,15 @@ public final class BasicCompanies {
                                                     sameTown,
                                                     sameCounty));
                                 }
+                            }
                             if (legal.core().length() >= 7 && !town.isEmpty()) {
                                 var pool = fuzzy.get(town + "|" + Text.prefix(legal.core()));
-                                if (pool != null && pool.size() < 75)
+                                if (pool != null && pool.size() < 75) {
                                     for (var target : pool) {
                                         if (legal.core().equals(target.legal.core())) continue;
                                         double similarity =
                                                 Text.similarity(target.legal.core(), legal.core());
-                                        if (similarity >= .87)
+                                        if (similarity >= .87) {
                                             target.ballot.offer(
                                                     new Candidate(
                                                             number,
@@ -247,7 +250,9 @@ public final class BasicCompanies {
                                                             "FUZZY_GEOGRAPHIC",
                                                             .48 + .35 * similarity,
                                                             false));
+                                        }
                                     }
+                                }
                             }
                             for (int i = 1; i <= 10; i++) {
                                 String previous = value(row, "PreviousName_" + i + ".CompanyName");
@@ -256,7 +261,7 @@ public final class BasicCompanies {
                                     continue;
                                 }
                                 var historical = byName.get(Text.legal(previous).core());
-                                if (historical != null)
+                                if (historical != null) {
                                     for (var target : historical) {
                                         boolean sameTown =
                                                 !town.isEmpty() && town.equals(target.town);
@@ -269,13 +274,16 @@ public final class BasicCompanies {
                                                         sameTown ? .87 : .66,
                                                         false));
                                     }
+                                }
                             }
                         });
         long count = audit.rows;
-        if (audit.invalid > Math.max(3, Math.min(1000, count / 10000)))
+        if (audit.invalid > Math.max(3, Math.min(1000, count / 10000))) {
             throw new IOException("Too many malformed rows in the official company CSV");
-        if (count - audit.invalid < db.config.integer("basic.minimum.rows", 1_000_000))
+        }
+        if (count - audit.invalid < db.config.integer("basic.minimum.rows", 1_000_000)) {
             throw new IOException("Basic data did not reach its minimum row count");
+        }
         var decisions = new LinkedHashMap<Long, Decision>();
         for (var target : targets.values()) {
             var choice =
@@ -310,7 +318,7 @@ public final class BasicCompanies {
                 update(c, "DELETE FROM system_settings WHERE setting_key='market.dirty'");
                 update(c, "INSERT INTO system_settings VALUES ('market.dirty','true',?)", now());
                 publishMatches(c, files.getFirst().id(), available, decisions, reviews.keySet());
-                for (var file : files)
+                for (var file : files) {
                     update(
                             c,
                             "UPDATE source_files SET status='PROCESSED',records_count=?,detail=? WHERE id=?",
@@ -319,6 +327,7 @@ public final class BasicCompanies {
                                     + audit.invalid
                                     + " malformed CSV records across this release",
                             file.id());
+                }
                 update(
                         c,
                         "DELETE FROM system_settings WHERE setting_key IN ('identity.basic_signature','identity.basic_rows')");
@@ -357,14 +366,17 @@ public final class BasicCompanies {
         boolean sameSuffix = !target.suffix().isEmpty() && target.suffix().equals(company.suffix());
         boolean geographic = sameTown || sameCounty;
         double locality = sameTown ? .04 : sameCounty ? .02 : 0;
-        if (exact && (sameSuffix || geographic))
+        if (exact && (sameSuffix || geographic)) {
             return new Candidate(
                     companyNumber, name, town, "EXACT_LEGAL_NAME", .958 + locality, true);
-        if ((sameFull || (sameSuffix && target.core().equals(company.core()))) && geographic)
+        }
+        if ((sameFull || (sameSuffix && target.core().equals(company.core()))) && geographic) {
             return new Candidate(
                     companyNumber, name, town, "NORMALISED_GEOGRAPHIC", .92 + locality, true);
-        if (target.suffix().isEmpty() && sameTown && company.core().length() >= 8)
+        }
+        if (target.suffix().isEmpty() && sameTown && company.core().length() >= 8) {
             return new Candidate(companyNumber, name, town, "SUFFIX_GEOGRAPHIC_REVIEW", .88, false);
+        }
         return new Candidate(companyNumber, name, town, "NAME_REVIEW", .71 + locality, false);
     }
 
@@ -418,20 +430,21 @@ public final class BasicCompanies {
                   AND w.start_on=company_identity_matches.start_on
                 )
                 """);
-        if (db.config.mysql)
+        if (db.config.mysql) {
             update(
                     c,
                     """
                 UPDATE company_identity_matches old JOIN identity_work w ON w.org_id=old.org_id
                 SET old.end_on=w.start_on WHERE old.end_on IS NULL
                 """);
-        else
+        } else {
             update(
                     c,
                     """
                 UPDATE company_identity_matches SET end_on=(SELECT w.start_on FROM identity_work w WHERE w.org_id=company_identity_matches.org_id)
                 WHERE end_on IS NULL AND EXISTS (SELECT 1 FROM identity_work w WHERE w.org_id=company_identity_matches.org_id)
                 """);
+        }
         update(
                 c,
                 """
@@ -466,10 +479,11 @@ public final class BasicCompanies {
                     db.config.mysql
                             ? "CREATE TEMPORARY TABLE profile_work LIKE company_profile_history"
                             : "CREATE TEMP TABLE profile_work AS SELECT * FROM company_profile_history WHERE 1=0");
-            if (!db.config.mysql)
+            if (!db.config.mysql) {
                 update(
                         c,
                         "CREATE UNIQUE INDEX temp.profile_work_primary ON profile_work(company_number,start_on)");
+            }
             update(
                     c,
                     """
@@ -499,21 +513,23 @@ public final class BasicCompanies {
             Map<String, String> sics = new LinkedHashMap<>();
             for (int i = 1; i <= 4; i++) {
                 String sic = Text.tidy(value(row, "SICCode.SicText_" + i));
-                if (sic.matches("\\d{5}( - .+)?"))
+                if (sic.matches("\\d{5}( - .+)?")) {
                     sics.putIfAbsent(
                             sic.substring(0, 5), sic.length() > 8 ? sic.substring(8) : sic);
+                }
             }
             String main = sics.isEmpty() ? "" : sics.keySet().iterator().next();
             List<Map<String, Object>> previous = new ArrayList<>();
             for (int i = 1; i <= 10; i++) {
                 String name = Text.tidy(value(row, "PreviousName_" + i + ".CompanyName"));
-                if (!name.isEmpty())
+                if (!name.isEmpty()) {
                     previous.add(
                             object(
                                     "name",
                                     name,
                                     "changedOn",
                                     day(value(row, "PreviousName_" + i + ".CONDATE"))));
+                }
             }
             Object[] fields = {
                 Text.tidy(value(row, "CompanyName")),
@@ -559,7 +575,7 @@ public final class BasicCompanies {
                     DELETE FROM profile_work WHERE EXISTS (SELECT 1 FROM company_profile_history h
                      WHERE h.company_number=profile_work.company_number AND h.end_on IS NULL AND h.fingerprint=profile_work.fingerprint)
                     """);
-            for (String field : List.of("company_name", "company_status"))
+            for (String field : List.of("company_name", "company_status")) {
                 update(
                         c,
                         """
@@ -573,6 +589,7 @@ public final class BasicCompanies {
                         field.equals("company_name")
                                 ? "LEGAL_NAME_CHANGED"
                                 : "REGISTRATION_STATUS_CHANGED");
+            }
             update(
                     c,
                     """
@@ -633,13 +650,16 @@ public final class BasicCompanies {
                 while (entries.hasMoreElements()) {
                     var entry = entries.nextElement();
                     if (entry.isDirectory()
-                            || !entry.getName().toLowerCase(Locale.ROOT).endsWith(".csv")) continue;
+                            || !entry.getName().toLowerCase(Locale.ROOT).endsWith(".csv")) {
+                        continue;
+                    }
                     found = true;
                     try (var stream =
                             new CheckedInputStream(zip.getInputStream(entry), new CRC32())) {
                         csv(input.file, stream, count, progress, stage, consumer);
-                        if (entry.getCrc() != stream.getChecksum().getValue())
+                        if (entry.getCrc() != stream.getChecksum().getValue()) {
                             throw new IOException("Basic data ZIP member CRC mismatch");
+                        }
                     }
                 }
                 if (!found) throw new IOException("No company CSV found in the basic data archive");
@@ -662,16 +682,20 @@ public final class BasicCompanies {
         reader.mark(1);
         if (reader.read() != 0xfeff) reader.reset();
         try (var csv = CSVParser.builder().setReader(reader).setFormat(FORMAT).get()) {
-            if (!csv.getHeaderMap().keySet().containsAll(REQUIRED))
+            if (!csv.getHeaderMap().keySet().containsAll(REQUIRED)) {
                 throw new IOException("Official basic company CSV is missing expected columns");
+            }
             for (var row : csv) {
                 count.rows++;
                 if (!row.isConsistent()
                         || !NUMBER.matcher(
                                         value(row, "CompanyNumber").trim().toUpperCase(Locale.ROOT))
                                 .matches()
-                        || value(row, "CompanyName").isBlank()) count.invalid++;
-                else consumer.accept(row, file);
+                        || value(row, "CompanyName").isBlank()) {
+                    count.invalid++;
+                } else {
+                    consumer.accept(row, file);
+                }
                 if (count.rows % 250_000 == 0) progress.report(stage, null, null, count.rows);
             }
         } catch (UncheckedIOException e) {

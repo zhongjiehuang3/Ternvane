@@ -138,11 +138,13 @@ public final class EmployerAnalysis {
                 var rs = st.executeQuery()) {
             Employer current = null;
             List<Report> reports = new ArrayList<>();
-            var from = LocalDate.parse(view.day()).minusYears(3).toString();
+            var earliestWagePeriodEnd = LocalDate.parse(view.day()).minusYears(3).toString();
             while (rs.next()) {
                 long id = rs.getLong("org_id");
                 if (current == null || current.id != id) {
-                    if (current != null) employers.add(assemble(current, reports, from));
+                    if (current != null) {
+                        employers.add(assemble(current, reports, earliestWagePeriodEnd));
+                    }
                     reports = new ArrayList<>();
                     current =
                             new Employer(
@@ -164,7 +166,7 @@ public final class EmployerAnalysis {
                 }
                 reports.add(report(rs));
             }
-            if (current != null) employers.add(assemble(current, reports, from));
+            if (current != null) employers.add(assemble(current, reports, earliestWagePeriodEnd));
         }
         return new Data(employers, total);
     }
@@ -175,8 +177,8 @@ public final class EmployerAnalysis {
             double numeric = rs.getDouble(key);
             if (!rs.wasNull()) values.put(key, numeric);
         }
-        double salary = rs.getDouble("average_wage");
-        boolean missingSalary = rs.wasNull();
+        double averageWageGbp = rs.getDouble("average_wage");
+        boolean missingWage = rs.wasNull();
         return new Report(
                 rs.getLong("report_id"),
                 rs.getString("period_start"),
@@ -187,16 +189,17 @@ public final class EmployerAnalysis {
                 rs.getString("scope"),
                 rs.getString("document_sha"),
                 rs.getString("reporting_role").equals("PRIMARY"),
-                missingSalary ? null : salary,
+                missingWage ? null : averageWageGbp,
                 values);
     }
 
-    private static Employer assemble(Employer employer, List<Report> reports, String recent) {
+    private static Employer assemble(
+            Employer employer, List<Report> reports, String earliestWagePeriodEnd) {
         Report primary =
                 reports.stream().filter(Report::primary).findFirst().orElse(reports.getFirst());
         Report wage =
                 reports.stream()
-                        .filter(r -> r.wage != null && r.end.compareTo(recent) >= 0)
+                        .filter(r -> r.wage != null && r.end.compareTo(earliestWagePeriodEnd) >= 0)
                         .findFirst()
                         .orElse(null);
         Report previous =
@@ -206,8 +209,9 @@ public final class EmployerAnalysis {
             Double change =
                     previous == null ? null : growth(primary.value(metric), previous.value(metric));
             if (change != null) growth.put(metric, change);
-            if (previous != null && primary.value(metric) != null && previous.value(metric) != null)
+            if (previous != null && primary.value(metric) != null && previous.value(metric) != null) {
                 growth.put(metric + "_delta", primary.value(metric) - previous.value(metric));
+            }
         }
         return new Employer(
                 employer.id,
@@ -237,7 +241,9 @@ public final class EmployerAnalysis {
                 || !current.currency.equals(previous.currency)
                 || !AccountsParser.annual(current.start, current.end)
                 || !AccountsParser.annual(previous.start, previous.end)
-                || previous.end.compareTo(current.start) >= 0) return false;
+                || previous.end.compareTo(current.start) >= 0) {
+            return false;
+        }
         long gap =
                 ChronoUnit.DAYS.between(
                         LocalDate.parse(previous.end), LocalDate.parse(current.start));
@@ -300,10 +306,11 @@ public final class EmployerAnalysis {
                 "revenue_per_worker", divide(latest.value("revenue"), latest.value("employees")));
         output.put(
                 "profit_per_worker", divide(latest.value("net_profit"), latest.value("employees")));
-        for (var entry : e.growth.entrySet())
+        for (var entry : e.growth.entrySet()) {
             output.put(
                     entry.getKey().endsWith("_delta") ? entry.getKey() : entry.getKey() + "_growth",
                     entry.getValue());
+        }
         return output;
     }
 
@@ -324,10 +331,12 @@ public final class EmployerAnalysis {
             Function<Employer, String> label,
             int threshold) {
         Map<String, List<Employer>> groups = new HashMap<>();
-        for (var employer : employers)
-            if (employer.salary != null)
+        for (var employer : employers) {
+            if (employer.salary != null) {
                 groups.computeIfAbsent(key.apply(employer), ignored -> new ArrayList<>())
                         .add(employer);
+            }
+        }
         return groups.entrySet().stream()
                 .sorted(
                         Comparator.<Map.Entry<String, List<Employer>>>comparingInt(
@@ -367,18 +376,24 @@ public final class EmployerAnalysis {
         if (!view.available()) return Market.empty(view);
         var data = load(c, view, filter, "GBP", "ANY");
         long[] histogram = new long[7];
-        long wages = 0;
+        long employersWithWages = 0;
         List<Employer> above = new ArrayList<>();
         List<Employer> disclosed = new ArrayList<>();
         for (var e : data.employers) {
             if (e.salary == null) continue;
-            double salary = e.salary.wage;
+            double averageWageGbp = e.salary.wage;
             int band = 0;
-            while (band < 6 && (band < 3 ? salary >= BANDS[band] : salary > BANDS[band])) band++;
+            // Equality advances to the next band only at the first three GBP cutoffs.
+            while (band < 6
+                    && (band < 3
+                            ? averageWageGbp >= BANDS[band]
+                            : averageWageGbp > BANDS[band])) {
+                band++;
+            }
             histogram[band]++;
-            wages++;
+            employersWithWages++;
             disclosed.add(e);
-            if (salary > threshold) above.add(e);
+            if (averageWageGbp > threshold) above.add(e);
         }
         above.sort(
                 Comparator.<Employer>comparingDouble(x -> x.salary.wage)
@@ -392,15 +407,17 @@ public final class EmployerAnalysis {
                         .map(EmployerAnalysis::point)
                         .toList();
         var sensitivity = new TreeMap<Integer, Long>();
-        for (int cut : List.of(30000, 40000, 50000, 54700, 70000, 100000, threshold))
+        for (int cut : List.of(30000, 40000, 50000, 54700, 70000, 100000, threshold)) {
             sensitivity.put(cut, disclosed.stream().filter(e -> e.salary.wage > cut).count());
+        }
         var trends = new ArrayList<Map<String, Object>>();
         if (!filter.filtered() && filter.scope().equals("a")) {
             var type = new com.fasterxml.jackson.core.type.TypeReference<List<Double>>() {};
             for (var row :
                     rows(
                             c,
-                            "SELECT observed_on AS day,distribution FROM wage_distributions WHERE observed_on BETWEEN ? AND ? ORDER BY observed_on",
+                            "SELECT observed_on AS day,distribution FROM wage_distributions"
+                                    + " WHERE observed_on BETWEEN ? AND ? ORDER BY observed_on",
                             filter.start() == null ? "2013-01-01" : filter.start(),
                             view.day())) {
                 var distribution = decode(str(row, "distribution"), type);
@@ -422,11 +439,11 @@ public final class EmployerAnalysis {
                 "total",
                 data.total,
                 "covered",
-                wages,
+                employersWithWages,
                 "over",
                 above.size(),
                 "unknown",
-                data.total - wages,
+                data.total - employersWithWages,
                 "bins",
                 histogram,
                 "sensitivity",
@@ -476,16 +493,16 @@ public final class EmployerAnalysis {
                                         : days < 1095 ? "Two to three years" : "Over three years");
             }
             if (r.value("employees") != null) {
-                double size = r.value("employees");
+                double headcount = r.value("employees");
                 bump(
                         employeeSizes,
-                        size < 10
+                        headcount < 10
                                 ? "0–9"
-                                : size < 50
+                                : headcount < 50
                                         ? "10–49"
-                                        : size < 250
+                                        : headcount < 250
                                                 ? "50–249"
-                                                : size < 1000 ? "250–999" : "1,000+");
+                                                : headcount < 1000 ? "250–999" : "1,000+");
                 withEmployees++;
             }
             if (!employer.growth.isEmpty()) growing.add(employer);
@@ -649,8 +666,9 @@ public final class EmployerAnalysis {
                         original.page());
         var data = load(c, view, eligible, "GBP", "ANY");
         double totalWeight = weights.stream().mapToDouble(Double::doubleValue).sum();
-        if (totalWeight <= 0 || weights.size() != DIMENSIONS.size())
+        if (totalWeight <= 0 || weights.size() != DIMENSIONS.size()) {
             throw new IllegalArgumentException("At least one positive weight is required");
+        }
         List<Ranked> scores = new ArrayList<>();
         var days =
                 rows(
@@ -658,7 +676,7 @@ public final class EmployerAnalysis {
                         "SELECT published_on FROM sponsor_snapshots WHERE valid=1 AND published_on<=? ORDER BY published_on",
                         view.day());
         var oldest = days.isEmpty() ? view.day() : str(days.getFirst(), "published_on");
-        boolean evidence =
+        boolean hasSponsorshipHistory =
                 days.size() > 1
                         && ChronoUnit.DAYS.between(
                                         LocalDate.parse(oldest), LocalDate.parse(view.sourceDay()))
@@ -667,10 +685,11 @@ public final class EmployerAnalysis {
             Map<String, Double> measures = new LinkedHashMap<>();
             if (e.salary != null
                     && e.current.scope.equals(e.salary.scope)
-                    && e.current.end.equals(e.salary.end))
+                    && e.current.end.equals(e.salary.end)) {
                 measures.put(
                         "salary",
                         bounded(50 + 45 * Math.tanh((e.salary.wage / threshold - 1) * 1.5)));
+            }
             var growth =
                     GROWTH_KEYS.subList(0, 4).stream()
                             .map(e.growth::get)
@@ -679,25 +698,31 @@ public final class EmployerAnalysis {
                             .average();
             if (growth.isPresent()) measures.put("growth", growth.getAsDouble());
             var stability = new ArrayList<Double>();
-            if (e.current.value("net_assets") != null)
+            if (e.current.value("net_assets") != null) {
                 stability.add(e.current.value("net_assets") >= 0 ? 80. : 15.);
-            if (e.current.value("net_profit") != null)
+            }
+            if (e.current.value("net_profit") != null) {
                 stability.add(e.current.value("net_profit") >= 0 ? 75. : 30.);
-            if (e.growth.get("cash") != null)
+            }
+            if (e.growth.get("cash") != null) {
                 stability.add(bounded(50 + 100 * e.growth.get("cash")));
-            if (e.growth.get("liabilities") != null)
+            }
+            if (e.growth.get("liabilities") != null) {
                 stability.add(bounded(55 - 100 * e.growth.get("liabilities")));
-            if (!stability.isEmpty())
+            }
+            if (!stability.isEmpty()) {
                 measures.put(
                         "stability",
                         stability.stream()
                                 .mapToDouble(Double::doubleValue)
                                 .average()
                                 .orElseThrow());
+            }
             Double staff = e.current.value("employees");
-            if (staff != null)
+            if (staff != null) {
                 measures.put("size", bounded(100 * Math.log1p(staff) / Math.log(10_001)));
-            if (evidence)
+            }
+            if (hasSponsorshipHistory) {
                 measures.put(
                         "sponsorship",
                         bounded(
@@ -706,25 +731,31 @@ public final class EmployerAnalysis {
                                                 LocalDate.parse(e.since),
                                                 LocalDate.parse(view.sourceDay()))
                                         / 365));
+            }
             Map<String, Double> effective = new LinkedHashMap<>();
             List<String> missing =
                     DIMENSIONS.stream().filter(name -> !measures.containsKey(name)).toList();
-            double covered = 0;
-            for (int i = 0; i < DIMENSIONS.size(); i++)
-                if (measures.containsKey(DIMENSIONS.get(i))) covered += weights.get(i);
-            double coverage = covered / totalWeight;
+            double coveredWeight = 0;
+            for (int i = 0; i < DIMENSIONS.size(); i++) {
+                if (measures.containsKey(DIMENSIONS.get(i))) coveredWeight += weights.get(i);
+            }
+            double coverageRatio = coveredWeight / totalWeight;
             long ratedDimensions = 0;
-            for (int i = 0; i < DIMENSIONS.size(); i++)
-                if (weights.get(i) > 0 && measures.containsKey(DIMENSIONS.get(i)))
+            for (int i = 0; i < DIMENSIONS.size(); i++) {
+                if (weights.get(i) > 0 && measures.containsKey(DIMENSIONS.get(i))) {
                     ratedDimensions++;
-            if (coverage < .60
+                }
+            }
+            if (coverageRatio < .60
                     || ratedDimensions < 2
-                    || (weights.getFirst() > 0 && !measures.containsKey("salary"))) continue;
+                    || (weights.getFirst() > 0 && !measures.containsKey("salary"))) {
+                continue;
+            }
             double score = 0;
             for (int i = 0; i < DIMENSIONS.size(); i++) {
                 String k = DIMENSIONS.get(i);
                 if (measures.containsKey(k) && weights.get(i) > 0) {
-                    double impact = weights.get(i) / covered;
+                    double impact = weights.get(i) / coveredWeight;
                     effective.put(k, impact);
                     score += impact * measures.get(k);
                 }
@@ -732,10 +763,10 @@ public final class EmployerAnalysis {
             scores.add(
                     new Ranked(
                             e,
-                            coverage >= .85 ? "High coverage" : "Limited coverage",
+                            coverageRatio >= .85 ? "High coverage" : "Limited coverage",
                             0,
                             score,
-                            coverage,
+                            coverageRatio,
                             measures,
                             effective,
                             missing));
@@ -813,7 +844,9 @@ public final class EmployerAnalysis {
                                 c,
                                 "SELECT org_id,rank_position FROM employer_score_history WHERE observed_on=? AND tier=?",
                                 prior.get("day"),
-                                tier)) priorRanks.put(id(r, "org_id"), id(r, "rank_position"));
+                                tier)) {
+                    priorRanks.put(id(r, "org_id"), id(r, "rank_position"));
+                }
                 for (var row : tierRows.stream().limit(30).toList()) {
                     Long before = priorRanks.get(row.employer.id);
                     movement.add(

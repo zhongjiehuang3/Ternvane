@@ -2,6 +2,7 @@ package uk.employment.radar.web;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
+
 import java.io.IOException;
 
 public final class ResponsePolicy implements Filter {
@@ -14,10 +15,16 @@ public final class ResponsePolicy implements Filter {
         http.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
         http.setHeader(
                 "Content-Security-Policy",
-                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'");
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';"
+                        + " img-src 'self' data: blob:; font-src 'self'; connect-src 'self';"
+                        + " base-uri 'self'; frame-ancestors 'none'; form-action 'self';"
+                        + " object-src 'none'");
         String path = ((HttpServletRequest) request).getRequestURI();
         http.setHeader(
-                "Cache-Control", path.contains("/assets/") ? "public, max-age=900" : "no-store");
+                "Cache-Control",
+                path.contains("/assets/vendor/")
+                        ? "public, max-age=900"
+                        : path.contains("/assets/") ? "no-cache" : "no-store");
         chain.doFilter(request, response);
     }
 }

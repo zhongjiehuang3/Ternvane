@@ -45,8 +45,9 @@ public final class SyncService {
     public boolean exclusive(Exclusive action) throws Exception {
         if (db.config.mysql) {
             try (var lock = db.open()) {
-                if (number(lock, "SELECT GET_LOCK('employment_radar_ingest_v1',0)") != 1)
+                if (number(lock, "SELECT GET_LOCK('employment_radar_ingest_v1',0)") != 1) {
                     return false;
+                }
                 try {
                     recoverInterrupted();
                     action.run();
@@ -82,13 +83,28 @@ public final class SyncService {
                 c ->
                         update(
                                 c,
-                                "UPDATE data_sync_runs SET status='FAILED',finished_at=?,detail='Worker stopped before this job completed' WHERE status='RUNNING'",
+                                "UPDATE data_sync_runs"
+                                        + " SET status='FAILED',finished_at=?,detail='Worker stopped before this job completed'"
+                                        + " WHERE status='RUNNING'",
                                 now()));
     }
 
     public boolean sync(String task, String slot) throws Exception {
-        if (!Set.of("all", "sponsor", "basic", "accounts", "match", "charts", "report", "retry")
-                .contains(task)) throw new IllegalArgumentException("Unknown task");
+        if (!Set.of(
+                        "all",
+                        "sponsor",
+                        "basic",
+                        "accounts",
+                        "match",
+                        "charts",
+                        "demand",
+                        "explore",
+                        "maintenance",
+                        "report",
+                        "retry")
+                .contains(task)) {
+            throw new IllegalArgumentException("Unknown task");
+        }
         boolean[] success = {true};
         boolean acquired =
                 exclusive(
@@ -121,6 +137,8 @@ public final class SyncService {
                                     success[0] =
                                             stage("charts", slot, progress -> updateCharts())
                                                     && success[0];
+                                    success[0] = collectDemand(slot) && success[0];
+                                    success[0] = maintain(slot) && success[0];
                                     success[0] =
                                             stage("report", slot, progress -> updateReport())
                                                     && success[0];
@@ -157,6 +175,9 @@ public final class SyncService {
                                 case "charts" ->
                                         success[0] =
                                                 stage("charts", slot, progress -> updateCharts());
+                                case "demand" -> success[0] = collectDemand(slot);
+                                case "explore" -> success[0] = explore(slot);
+                                case "maintenance" -> success[0] = maintain(slot);
                                 case "report" ->
                                         success[0] =
                                                 stage("report", slot, progress -> updateReport());
@@ -186,13 +207,48 @@ public final class SyncService {
         return acquired && success[0];
     }
 
+    private boolean explore(String slot) throws SQLException {
+        var hiring = new Hiring(db);
+        boolean success = stage("discovery", slot, hiring::scan);
+        var collector = new DemandCollector(db);
+        var newBoardIds = hiring.newBoards();
+        if (!newBoardIds.isEmpty()) {
+            for (var board : hiring.active()) {
+                if (newBoardIds.contains(board.id())) {
+                    success = stage(board.id(), slot, p -> hiring.updateJobs(board, collector))
+                            && success;
+                }
+            }
+        }
+        return success;
+    }
+
+    private boolean collectDemand(String slot) throws SQLException {
+        var collector = new DemandCollector(db);
+        boolean success = stage("fts", slot, p -> collector.collect("fts", p));
+        var hiring = new Hiring(db);
+        // Run each stage even if an earlier source failed.
+        success = stage("discovery", slot, hiring::discover) && success;
+        for (var board : hiring.active()) {
+            success = stage(board.id(), slot, p -> hiring.updateJobs(board, collector)) && success;
+        }
+        return success;
+    }
+
+    private boolean maintain(String slot) throws SQLException {
+        var maintenance = new StorageMonitor(db);
+        boolean cleaned = stage("cleanup", slot, p -> maintenance.cleanup(db.config.today()));
+        return stage("storage", slot, p -> maintenance.measure(db.config.today())) && cleaned;
+    }
+
     public boolean stage(String source, String slot, Job action) throws SQLException {
         long run =
                 db.read(
                         c ->
                                 insert(
                                         c,
-                                        "INSERT INTO data_sync_runs(source_id,slot,started_at,status,stage) VALUES (?,?,?,'RUNNING','starting')",
+                                        "INSERT INTO data_sync_runs(source_id,slot,started_at,status,stage)"
+                                                + " VALUES (?,?,?,'RUNNING','starting')",
                                         source,
                                         slot,
                                         now()));
@@ -248,11 +304,13 @@ public final class SyncService {
     private Result syncSponsor(Official.Progress progress) throws Exception {
         var link = official.discover("sponsor").getFirst();
         var file = official.archive(link, progress);
-        if (file.status().equals("PROCESSED") || file.status().equals("ROLLED_BACK"))
+        if (file.status().equals("PROCESSED") || file.status().equals("ROLLED_BACK")) {
             return result(
                     "NO_NEW_VERSION", "Latest official attachment is already recorded", file, null);
-        if (file.status().equals("REJECTED"))
+        }
+        if (file.status().equals("REJECTED")) {
             throw new IOException("Latest official attachment remains quarantined");
+        }
         try {
             var result = sponsors.importFile(file, progress);
             return result(
@@ -276,8 +334,9 @@ public final class SyncService {
         var links = official.discover("basic");
         var files = archiveLinks(links, progress);
         var first = files.getFirst();
-        if (files.stream().anyMatch(file -> file.status().equals("ROLLED_BACK")))
+        if (files.stream().anyMatch(file -> file.status().equals("ROLLED_BACK"))) {
             return result("NO_NEW_VERSION", "Latest company release was rolled back", first, null);
+        }
         boolean newFiles = files.stream().anyMatch(file -> file.status().equals("ARCHIVED"));
         return result(
                 newFiles ? "UPDATED" : "NO_NEW_VERSION",
@@ -290,12 +349,13 @@ public final class SyncService {
 
     private Result archiveAccounts(String source, Official.Progress progress) throws Exception {
         var links = official.discover(source);
-        if (links.isEmpty())
+        if (links.isEmpty()) {
             return result(
                     "NO_NEW_VERSION",
                     "Publisher currently lists no monthly attachment",
                     null,
                     null);
+        }
         Set<String> known =
                 db.read(
                         c -> {
@@ -304,7 +364,9 @@ public final class SyncService {
                                     rows(
                                             c,
                                             "SELECT version_key FROM source_files WHERE source_id=?",
-                                            source)) versions.add(str(row, "version_key"));
+                                            source)) {
+                                versions.add(str(row, "version_key"));
+                            }
                             return versions;
                         });
         var files = archiveLinks(links, progress);
@@ -341,8 +403,11 @@ public final class SyncService {
                             for (var row :
                                     rows(
                                             c,
-                                            "SELECT DISTINCT published_on FROM source_files WHERE source_id='accounts' AND status<>'ROLLED_BACK'"))
+                                            "SELECT DISTINCT published_on FROM source_files"
+                                                    + " WHERE source_id='accounts'"
+                                                    + " AND status<>'ROLLED_BACK'")) {
                                 dates.add(str(row, "published_on"));
+                            }
                             return dates;
                         });
         if (observed.isEmpty()) return;
@@ -351,7 +416,9 @@ public final class SyncService {
         List<String> gaps = new ArrayList<>();
         for (var date = start; !date.isAfter(end); date = date.plusDays(1)) {
             if (!Set.of(DayOfWeek.SUNDAY, DayOfWeek.MONDAY).contains(date.getDayOfWeek())
-                    && !observed.contains(date.toString())) gaps.add(date.toString());
+                    && !observed.contains(date.toString())) {
+                gaps.add(date.toString());
+            }
         }
         db.transaction(
                 c -> {
@@ -379,14 +446,16 @@ public final class SyncService {
                                         .stream()
                                         .map(Official::ref)
                                         .toList());
-        if (files.isEmpty())
+        if (files.isEmpty()) {
             return result("NO_NEW_VERSION", "Awaiting a verified company snapshot", null, null);
+        }
         // Refuse to process a partial split release even if its successfully downloaded parts are
         // in the archive.
         var parts = java.util.regex.Pattern.compile("-part(\\d+)_(\\d+)");
         var part = parts.matcher(files.getFirst().version());
-        if (part.find() && files.size() != Integer.parseInt(part.group(2)))
+        if (part.find() && files.size() != Integer.parseInt(part.group(2))) {
             throw new IOException("Company snapshot archive is incomplete");
+        }
         var result = basic.match(files, progress);
         return result(
                 result.changed() ? "UPDATED" : "NO_DATA_CHANGE",
@@ -409,12 +478,13 @@ public final class SyncService {
 
     private Result parseAccounts(Official.Progress progress) throws Exception {
         var targets = accounts.targets();
-        if (targets.numbers().isEmpty())
+        if (targets.numbers().isEmpty()) {
             return result(
                     "NO_DATA_CHANGE",
                     "Accounts archived. Identity matching is required before parsing.",
                     null,
                     null);
+        }
         var files =
                 db.read(
                         c ->
@@ -430,7 +500,7 @@ public final class SyncService {
         long reports = 0, filesChecked = 0, observations = 0;
         Official.FileRef last = null;
         List<String> failures = new ArrayList<>();
-        for (var file : files)
+        for (var file : files) {
             if (accounts.needs(file, targets)) {
                 try {
                     var scan = accounts.scan(file, targets, progress);
@@ -450,8 +520,10 @@ public final class SyncService {
                     failures.add(file.version() + ": " + note);
                 }
             }
-        if (!failures.isEmpty())
+        }
+        if (!failures.isEmpty()) {
             return result("FAILED", String.join(" | ", failures), last, observations);
+        }
         return result(
                 reports > 0 ? "UPDATED" : "NO_DATA_CHANGE",
                 filesChecked + " files scanned · " + reports + " new financial observations",
@@ -475,10 +547,14 @@ public final class SyncService {
                                     var row =
                                             one(
                                                     c,
-                                                    "SELECT * FROM sponsor_snapshots WHERE valid=1 ORDER BY published_on DESC,file_id DESC LIMIT 1");
-                                    if (row == null || id(row, "first_snapshot") == 1)
+                                                    "SELECT * FROM sponsor_snapshots"
+                                                            + " WHERE valid=1"
+                                                            + " ORDER BY published_on DESC,file_id DESC"
+                                                            + " LIMIT 1");
+                                    if (row == null || id(row, "first_snapshot") == 1) {
                                         throw new IllegalArgumentException(
                                                 "A previous validated sponsor snapshot is required");
+                                    }
                                     String day = str(row, "published_on");
                                     long file = id(row, "file_id");
                                     for (String table :
@@ -500,11 +576,14 @@ public final class SyncService {
                                             file);
                                     update(
                                             c,
-                                            "UPDATE source_files SET status='ROLLED_BACK',detail='Operator rolled back this validated sponsor snapshot' WHERE id=?",
+                                            "UPDATE source_files"
+                                                    + " SET status='ROLLED_BACK',detail='Operator rolled back this validated sponsor snapshot'"
+                                                    + " WHERE id=?",
                                             file);
                                     insert(
                                             c,
-                                            "INSERT INTO data_sync_runs(source_id,started_at,finished_at,status,stage,detail,file_id) VALUES ('sponsor',?,?,'ROLLED_BACK','complete',?,?)",
+                                            "INSERT INTO data_sync_runs(source_id,started_at,finished_at,status,stage,detail,file_id)"
+                                                    + " VALUES ('sponsor',?,?,'ROLLED_BACK','complete',?,?)",
                                             now(),
                                             now(),
                                             "Previous valid register restored. Source and event archive retained.",
@@ -519,16 +598,19 @@ public final class SyncService {
                                                     "industry_metrics",
                                                     "geographic_metrics",
                                                     "industry_locations",
-                                                    "wage_distributions"))
+                                                    "wage_distributions")) {
                                         update(
                                                 c,
                                                 "DELETE FROM "
                                                         + table
                                                         + " WHERE observed_on IN (SELECT observed_on FROM daily_market_metrics WHERE snapshot_file_id=?)",
                                                 file);
+                                    }
                                     update(
                                             c,
-                                            "DELETE FROM data_quality_metrics WHERE measured_on IN (SELECT observed_on FROM daily_market_metrics WHERE snapshot_file_id=?)",
+                                            "DELETE FROM data_quality_metrics WHERE measured_on"
+                                                    + " IN (SELECT observed_on FROM daily_market_metrics"
+                                                    + " WHERE snapshot_file_id=?)",
                                             file);
                                     update(c, "DELETE FROM risk_events WHERE opened_on>=?", day);
                                     update(
@@ -540,7 +622,9 @@ public final class SyncService {
                                             "DELETE FROM daily_market_metrics WHERE snapshot_file_id=?",
                                             file);
                                     return null;
-                                }))) throw new IllegalStateException("A sync is running");
+                                }))) {
+            throw new IllegalStateException("A sync is running");
+        }
     }
 
     private static Result result(String state, String note, Official.FileRef file, Long records) {

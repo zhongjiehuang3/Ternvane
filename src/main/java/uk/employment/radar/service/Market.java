@@ -109,10 +109,10 @@ public final class Market {
             """;
 
     public static void rebuildIndex(Connection c, View view) throws SQLException {
-        String d = view.day;
+        String asOf = view.day;
         if (view.indexed) return;
         update(c, "DELETE FROM market_index");
-        update(c, "INSERT INTO market_index " + AS_OF, d, d, d, d, d, d);
+        update(c, "INSERT INTO market_index " + AS_OF, asOf, asOf, asOf, asOf, asOf, asOf);
         update(c, "DELETE FROM system_settings WHERE setting_key='market.index'");
         String earliest = view.sourceDay();
         for (String table : List.of("company_identity_matches", "company_profile_history")) {
@@ -120,7 +120,7 @@ public final class Market {
                     one(
                             c,
                             "SELECT MAX(start_on) AS latest FROM " + table + " WHERE start_on<=?",
-                            d);
+                            asOf);
             String last = str(bound, "latest");
             if (last != null && last.compareTo(earliest) > 0) earliest = last;
         }
@@ -132,14 +132,14 @@ public final class Market {
     }
 
     public static Scope scope(View view, Filter filter) {
-        String d = view.day;
+        String asOf = view.day;
         StringBuilder sql =
                 new StringBuilder(
                         view.indexed
                                 ? " FROM market_index o WHERE 1=1 "
                                 : " FROM (" + AS_OF + ") o WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
-        if (!view.indexed) args.addAll(List.of(d, d, d, d, d, d));
+        if (!view.indexed) args.addAll(List.of(asOf, asOf, asOf, asOf, asOf, asOf));
         if (filter.scope.equals("a")) sql.append(" AND o.a_worker=1");
         if (filter.scope.equals("skilled")) sql.append(" AND o.skilled_worker=1");
         if (!filter.query.isBlank()) {
@@ -166,7 +166,9 @@ public final class Market {
             sql.append(" AND (");
             if (!sics.isEmpty()) {
                 sql.append(
-                        "EXISTS (SELECT 1 FROM company_sic_history fs WHERE fs.company_number=o.company_number AND fs.profile_on=o.profile_on AND fs.sic IN ("
+                        "EXISTS (SELECT 1 FROM company_sic_history fs"
+                                + " WHERE fs.company_number=o.company_number AND fs.profile_on=o.profile_on"
+                                + " AND fs.sic IN ("
                                 + marks(sics.size())
                                 + "))");
                 args.addAll(sics);
@@ -176,7 +178,7 @@ public final class Market {
                 sql.append("COALESCE(o.sic,'')=''");
             }
             sql.append(')');
-        } else
+        } else {
             selection(
                     sql,
                     args,
@@ -184,6 +186,7 @@ public final class Market {
                             ? "COALESCE(NULLIF(o.sic,''),'Unknown')"
                             : "o.sic",
                     filter.sics);
+        }
         return new Scope(sql.toString(), args);
     }
 
@@ -218,8 +221,9 @@ public final class Market {
         String day = rollupDay(c, view, filter);
         if (view.day.equals(day)) {
             var row = one(c, "SELECT payload FROM daily_market_metrics WHERE observed_on=?", day);
-            if (row != null)
+            if (row != null) {
                 return (Map<String, Object>) decode(str(row, "payload"), OBJECT).get("overview");
+            }
         }
         return overview(c, view, filter);
     }
@@ -303,7 +307,12 @@ public final class Market {
     }
 
     private static final String FINANCE =
-            "(m.revenue IS NOT NULL OR m.net_profit IS NOT NULL OR m.assets IS NOT NULL OR m.cash IS NOT NULL OR m.net_assets IS NOT NULL OR m.equity IS NOT NULL OR m.liabilities IS NOT NULL OR m.current_assets IS NOT NULL OR m.fixed_assets IS NOT NULL OR m.gross_profit IS NOT NULL OR m.operating_profit IS NOT NULL OR m.pre_tax_profit IS NOT NULL OR m.current_liabilities IS NOT NULL OR m.noncurrent_liabilities IS NOT NULL)";
+            "(m.revenue IS NOT NULL OR m.net_profit IS NOT NULL OR m.assets IS NOT NULL"
+                    + " OR m.cash IS NOT NULL OR m.net_assets IS NOT NULL OR m.equity IS NOT NULL"
+                    + " OR m.liabilities IS NOT NULL OR m.current_assets IS NOT NULL"
+                    + " OR m.fixed_assets IS NOT NULL OR m.gross_profit IS NOT NULL"
+                    + " OR m.operating_profit IS NOT NULL OR m.pre_tax_profit IS NOT NULL"
+                    + " OR m.current_liabilities IS NOT NULL OR m.noncurrent_liabilities IS NOT NULL)";
     private static final String COVERAGE_CTE =
             """
             WITH documents AS (
@@ -399,12 +408,14 @@ public final class Market {
             throws SQLException {
         if (!view.available()) return empty(view);
         Scope cohort = scope(view, filter);
-        if (review)
+        if (review) {
             cohort = new Scope(cohort.sql + " AND o.method IN ('REVIEW','CONFLICT')", cohort.args);
+        }
         if (watchOnly) {
-            if (viewer == null)
+            if (viewer == null) {
                 return object(
                         "available", true, "total", 0, "rows", List.of(), "page", filter.page);
+            }
             cohort =
                     new Scope(
                             cohort.sql
@@ -464,14 +475,18 @@ public final class Market {
                         ? geo(c, view, group, "town", 15000)
                         : rows(
                                 c,
-                                "SELECT place_key AS place,label,population FROM geographic_metrics WHERE observed_on=? AND dimension_key='town' ORDER BY population DESC",
+                                "SELECT place_key AS place,label,population"
+                                        + " FROM geographic_metrics WHERE observed_on=?"
+                                        + " AND dimension_key='town' ORDER BY population DESC",
                                 day),
                 "county",
                 day == null
                         ? geo(c, view, group, "county", 7500)
                         : rows(
                                 c,
-                                "SELECT place_key AS place,label,population FROM geographic_metrics WHERE observed_on=? AND dimension_key='county' ORDER BY population DESC",
+                                "SELECT place_key AS place,label,population"
+                                        + " FROM geographic_metrics WHERE observed_on=?"
+                                        + " AND dimension_key='county' ORDER BY population DESC",
                                 day),
                 "industry",
                 sectors(c, view, group, 1500),
@@ -489,8 +504,7 @@ public final class Market {
         String name = "o." + dimension, key = name + "_key";
         if (db.config.mysql && !filter.filtered()) key = "CONCAT(" + key + ",'')";
         var params = cohort.params(view.sourceDay(), limit);
-        // Keep official spelling on labels and aggregate case variants by their normalized place
-        // key.
+        // Group case variants by place key and keep the official spelling for labels.
         String sql =
                 """
                 WITH locations AS (SELECT %s AS place,MIN(NULLIF(%s,'')) AS label,COUNT(*) AS population,
@@ -524,7 +538,7 @@ public final class Market {
     public List<Map<String, Object>> industry(Connection c, View view, Filter filter, int limit)
             throws SQLException {
         var cohort = scope(view, filter);
-        if (!filter.multi)
+        if (!filter.multi) {
             return rows(
                     c,
                     """
@@ -535,6 +549,7 @@ public final class Market {
                             + cohort.sql
                             + " GROUP BY COALESCE(NULLIF(o.sic,''),'Unknown') ORDER BY population DESC,code LIMIT ?",
                     cohort.params(limit));
+        }
         String sql =
                 cohort.sql.replace(
                         "WHERE 1=1",
@@ -791,23 +806,28 @@ public final class Market {
         var sponsor =
                 rows(
                         c,
-                        "SELECT rating,route_name,start_on,end_on FROM sponsor_records WHERE org_id=? AND start_on<=? ORDER BY start_on DESC,route_name",
+                        "SELECT rating,route_name,start_on,end_on FROM sponsor_records"
+                                + " WHERE org_id=? AND start_on<=? ORDER BY start_on DESC,route_name",
                         id,
                         d);
-        for (var r : risks)
-            if (r.get("closed_on") != null && str(r, "closed_on").compareTo(d) > 0)
+        for (var r : risks) {
+            if (r.get("closed_on") != null && str(r, "closed_on").compareTo(d) > 0) {
                 r.put("closed_on", null);
-        for (var r : sponsor)
+            }
+        }
+        for (var r : sponsor) {
             if (r.get("end_on") != null && str(r, "end_on").compareTo(d) > 0) r.put("end_on", null);
+        }
         for (var r : Arrays.asList(roster, match, profile)) if (r != null) r.remove("end_on");
         Map<String, Object> peers = null;
-        if (profile != null && str(profile, "sic") != null && !str(profile, "sic").isEmpty())
+        if (profile != null && str(profile, "sic") != null && !str(profile, "sic").isEmpty()) {
             peers =
                     one(
                             c,
                             "SELECT * FROM industry_metrics WHERE sic=? AND observed_on<=? ORDER BY observed_on DESC LIMIT 1",
                             str(profile, "sic"),
                             d);
+        }
         return object(
                 "available",
                 true,
@@ -899,6 +919,10 @@ public final class Market {
         return object(
                 "available",
                 view.available(),
+                "storage",
+                StorageMonitor.history(c, db.config.today()),
+                "demandMonths",
+                rows(c, "SELECT * FROM demand_monthly ORDER BY month_key DESC,kind,sector LIMIT 360"),
                 "sources",
                 sources,
                 "runs",
@@ -927,8 +951,9 @@ public final class Market {
             Connection c, String table, String from, String through, String dimension)
             throws SQLException {
         boolean geo = table.equals("geographic_metrics");
-        if (!geo && !table.equals("industry_metrics"))
+        if (!geo && !table.equals("industry_metrics")) {
             throw new IllegalArgumentException("Unknown series");
+        }
         String category = geo ? "place_key" : "sic";
         String label = geo ? "label" : "title";
         return rows(
@@ -968,8 +993,9 @@ public final class Market {
     public static <T> List<T> sample(List<T> items, int maximum) {
         if (items.size() <= maximum) return items;
         List<T> sampled = new ArrayList<>(maximum);
-        for (int i = 0; i < maximum; i++)
+        for (int i = 0; i < maximum; i++) {
             sampled.add(items.get((int) ((long) i * (items.size() - 1) / (maximum - 1))));
+        }
         return sampled;
     }
 }

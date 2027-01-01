@@ -1,9 +1,9 @@
 #!/bin/bash
-# Run as root on ONE of the two existing Tomcat hosts with a staged WAR.
+# Run as root on ONE existing Tomcat host with a staged WAR.
 set -euo pipefail
 umask 027
-[[ $EUID -eq 0 && $# -eq 3 && "$1" =~ ^(881|882)$ && "$3" =~ ^[a-f0-9]{64}$ ]] ||
-    { echo 'Usage: release-node <881|882> <stage-directory> <expected-sha256>' >&2; exit 2; }
+[[ $EUID -eq 0 && $# -eq 3 && "$1" =~ ^(881|882|884)$ && "$3" =~ ^[a-f0-9]{64}$ ]] ||
+    { echo 'Usage: release-node <881|882|884> <stage-directory> <expected-sha256>' >&2; exit 2; }
 port=$1
 dir=$(realpath "$2")
 sha=$3
@@ -20,8 +20,14 @@ systemctl is-active --quiet tomcat
 systemctl is-active --quiet nginx
 nginx -t
 prepared=$(mktemp -d /var/lib/tomcat/ternvane-release.XXXXXX)
-trap 'rm -rf -- "$prepared"' EXIT
 prior="$prepared/prior"
+# On an acceptance-gated release, store prior binaries outside Tomcat until all hosts pass.
+if [[ -n ${TERNVANE_HOLD_PRIOR:-} ]]; then
+    [[ -d $TERNVANE_HOLD_PRIOR && ! -L $TERNVANE_HOLD_PRIOR ]]
+    prior="$(realpath "$TERNVANE_HOLD_PRIOR")/web"
+    [[ $(stat -c %d "$apps") == $(stat -c %d "$TERNVANE_HOLD_PRIOR") ]]
+fi
+trap 'rm -rf -- "$prepared"' EXIT
 mkdir "$prior"
 install -m 0640 -g tomcat ternvane.war "$prepared/ternvane.war"
 unzip -q "$prepared/ternvane.war" -d "$prepared/ternvane"
@@ -32,11 +38,31 @@ touch -r "$prepared/ternvane.war" "$prepared/ternvane/META-INF/war-tracker"
 chown -R root:tomcat "$prepared/ternvane"
 find "$prepared/ternvane" -type d -exec chmod 0750 {} +
 find "$prepared/ternvane" -type f -exec chmod 0640 {} +
-# Keep the previous application only while the new one is being verified.
+files=(ternvane.war ternvane)
+# Only deploy a paired static ROOT when explicitly supplied. Preserve the separate Investment host.
+if [[ -n ${TERNVANE_ROOT_SHA256:-} ]]; then
+    [[ $TERNVANE_ROOT_SHA256 =~ ^[0-9a-f]{64}$ && -n ${TERNVANE_HOLD_PRIOR:-} ]]
+    echo "$TERNVANE_ROOT_SHA256  ROOT.war" | sha256sum -c -
+    unzip -tq ROOT.war
+    install -m 0640 -g tomcat ROOT.war "$prepared/ROOT.war"
+    unzip -q "$prepared/ROOT.war" -d "$prepared/ROOT"
+    for file in WEB-INF/web.xml privacy.html zh/privacy.html; do
+        cmp "$apps/ROOT/$file" "$prepared/ROOT/$file"
+    done
+    test -s "$prepared/ROOT/index.html"
+    test -s "$prepared/ROOT/zh/index.html"
+    mkdir -p "$prepared/ROOT/META-INF"
+    touch -r "$prepared/ROOT.war" "$prepared/ROOT/META-INF/war-tracker"
+    chown -R root:tomcat "$prepared/ROOT"
+    find "$prepared/ROOT" -type d -exec chmod 0750 {} +
+    find "$prepared/ROOT" -type f -exec chmod 0640 {} +
+    files+=(ROOT.war ROOT)
+fi
 touched=()
 recover() {
     trap - ERR HUP INT TERM EXIT
     echo 'Restoring previous Tomcat application' >&2
+    systemctl stop tomcat
     for f in "${touched[@]}"; do
         if [[ ! -e "$prior/$f" && -e "$prepared/$f" ]]; then continue; fi
         if [[ -e "$apps/$f" ]]; then mv "$apps/$f" "$prepared/$f.failed"; fi
@@ -47,12 +73,13 @@ recover() {
     exit 1
 }
 trap recover ERR HUP INT TERM
-for f in ternvane.war ternvane; do
+systemctl stop tomcat
+for f in "${files[@]}"; do
     touched+=("$f")
     if [[ -e "$apps/$f" ]]; then mv "$apps/$f" "$prior/"; fi
     mv "$prepared/$f" "$apps/"
 done
-systemctl restart tomcat
+systemctl start tomcat
 health="http://127.0.0.1:$port/ternvane/api/health"
 ok=0
 for i in $(seq 1 120); do
@@ -62,8 +89,8 @@ done
 test "$ok" -eq 1
 curl -fsS --max-time 20 "$health"
 echo
-curl -fsS --max-time 45 "http://127.0.0.1:$port/ternvane/api/overview" | grep -q '"available":true'
-curl -fsS --max-time 20 --noproxy '*' --resolve "$domain:443:127.0.0.1" \
+curl -fsS --max-time 60 "http://127.0.0.1:$port/ternvane/api/overview" | grep '"available":true' >/dev/null
+curl -fsS --max-time 35 -b "__Host-zh-node=${port#88}" --noproxy '*' --resolve "$domain:443:127.0.0.1" \
     "https://$domain/api/health" | grep -Fq '"database":"MySQL"'
 trap - ERR HUP INT TERM
 echo "Active on port $port."

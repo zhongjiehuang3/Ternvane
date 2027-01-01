@@ -28,11 +28,12 @@ public final class Config {
 
     private static Path defaultPath() {
         String path = System.getenv("RADAR_CONFIG");
-        if (path == null)
+        if (path == null) {
             path =
                     System.getProperty(
                             "radar.config",
                             "/var/lib/application-cluster/app-config/ternvane.properties");
+        }
         return Path.of(path);
     }
 
@@ -49,8 +50,9 @@ public final class Config {
         password = get("db.password", "");
         zone = ZoneId.of(get("timezone", "Europe/London"));
         mysql = url.startsWith("jdbc:mysql:");
-        if (!mysql && !url.startsWith("jdbc:sqlite:"))
+        if (!mysql && !url.startsWith("jdbc:sqlite:")) {
             throw new IllegalArgumentException("Use MySQL or SQLite");
+        }
     }
 
     public String get(String key, String fallback) {

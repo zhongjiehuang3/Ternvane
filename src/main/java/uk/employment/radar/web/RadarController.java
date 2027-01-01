@@ -25,7 +25,17 @@ public final class RadarController extends HttpServlet {
     private static final Logger LOG = Logger.getLogger(RadarController.class.getName());
     private static final TypeReference<Map<String, Object>> MAPPED = new TypeReference<>() {};
     private static final Set<String> TASKS =
-            Set.of("all", "accounts", "basic", "sponsor", "match", "charts", "report", "retry");
+            Set.of(
+                    "all",
+                    "accounts",
+                    "basic",
+                    "sponsor",
+                    "match",
+                    "charts",
+                    "demand",
+                    "maintenance",
+                    "report",
+                    "retry");
     private static final Set<String> EXPENSIVE =
             Set.of(
                     "locations",
@@ -69,6 +79,9 @@ public final class RadarController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String route = route(req);
+        if (route.equals("highlights")) {
+            resp.setHeader("Access-Control-Allow-Origin", "https://www.zhongjiehuang.com");
+        }
         String cacheKey = route + "?" + req.getQueryString();
         if (EXPENSIVE.contains(route)) {
             byte[] hot = getCache(cacheKey);
@@ -129,6 +142,9 @@ public final class RadarController extends HttpServlet {
     private Object get(Connection c, String route, HttpServletRequest req, Market.Filter filter)
             throws SQLException {
         switch (route) {
+            case "highlights" -> {
+                return DemandCollector.highlights(c, db.config.today());
+            }
             case "health" -> {
                 return object(
                         "status",
@@ -295,15 +311,21 @@ public final class RadarController extends HttpServlet {
                         ? null
                         : one(
                                 c,
-                                "SELECT * FROM daily_intelligence_reports WHERE observed_on=? AND (snapshot_file_id IS NULL OR snapshot_file_id IN (SELECT file_id FROM sponsor_snapshots WHERE valid=1)) ORDER BY revision DESC LIMIT 1",
+                                "SELECT * FROM daily_intelligence_reports WHERE observed_on=?"
+                                        + " AND (snapshot_file_id IS NULL OR snapshot_file_id IN"
+                                        + " (SELECT file_id FROM sponsor_snapshots WHERE valid=1))"
+                                        + " ORDER BY revision DESC LIMIT 1",
                                 date);
+        Map<String, Object> body =
+                report == null ? null : decode(str(report, "report_json"), MAPPED);
+        if (body != null) DemandCollector.expand(c, body);
         return object(
                 "available",
                 report != null,
                 "history",
                 history,
                 "report",
-                report == null ? null : decode(str(report, "report_json"), MAPPED),
+                body,
                 "revision",
                 report == null ? null : report.get("revision"),
                 "generatedAt",
@@ -320,8 +342,9 @@ public final class RadarController extends HttpServlet {
                 return;
             }
             var body = JSON.readTree(data);
-            if (body == null || !body.isObject())
+            if (body == null || !body.isObject()) {
                 throw new IllegalArgumentException("A JSON object is required");
+            }
             if (route.equals("watchlist")) {
                 String viewer = viewer(req);
                 if (viewer == null) throw new IllegalArgumentException("Missing watchlist key");
@@ -329,28 +352,31 @@ public final class RadarController extends HttpServlet {
                 boolean add = body.path("watch").asBoolean();
                 db.transaction(
                         c -> {
-                            if (number(c, "SELECT COUNT(*) FROM organisations WHERE id=?", id) != 1)
+                            if (number(c, "SELECT COUNT(*) FROM organisations WHERE id=?", id) != 1) {
                                 throw new IllegalArgumentException("Unknown organisation");
+                            }
                             if (add) {
                                 if (number(
                                                 c,
                                                 "SELECT COUNT(*) FROM watchlists WHERE viewer_hash=?",
                                                 viewer)
-                                        >= 80)
+                                        >= 80) {
                                     throw new IllegalArgumentException(
                                             "Watchlist is limited to 80 organisations");
+                                }
                                 update(
                                         c,
                                         db.ignore() + " INTO watchlists VALUES (?,?,?)",
                                         viewer,
                                         id,
                                         now());
-                            } else
+                            } else {
                                 update(
                                         c,
                                         "DELETE FROM watchlists WHERE viewer_hash=? AND org_id=?",
                                         viewer,
                                         id);
+                            }
                             return null;
                         });
                 json(resp, 200, object("watch", add));
@@ -371,8 +397,9 @@ public final class RadarController extends HttpServlet {
                 return;
             }
             String command = body.path("command").asText();
-            if (!Set.of("sync", "review", "verify", "rollback", "status").contains(command))
+            if (!Set.of("sync", "review", "verify", "rollback", "status").contains(command)) {
                 throw new IllegalArgumentException("Unknown command");
+            }
             if (command.equals("status")) {
                 json(
                         resp,
@@ -382,26 +409,32 @@ public final class RadarController extends HttpServlet {
                                         c ->
                                                 rows(
                                                         c,
-                                                        "SELECT id,command_type,queued_at,finished_at,command_status,outcome FROM admin_commands ORDER BY id DESC LIMIT 30")));
+                                                        "SELECT id,command_type,queued_at,finished_at,command_status,outcome"
+                                                                + " FROM admin_commands ORDER BY id DESC"
+                                                                + " LIMIT 30")));
                 return;
             }
-            if (command.equals("sync") && !TASKS.contains(body.path("task").asText()))
+            if (command.equals("sync") && !TASKS.contains(body.path("task").asText())) {
                 throw new IllegalArgumentException("Unknown sync task");
-            if (command.equals("rollback") && !body.path("confirm").asBoolean())
+            }
+            if (command.equals("rollback") && !body.path("confirm").asBoolean()) {
                 throw new IllegalArgumentException(
                         "Confirm rollback of the latest sponsor release");
+            }
             long id =
                     db.transaction(
                             c -> {
                                 if (number(
                                                 c,
                                                 "SELECT COUNT(*) FROM admin_commands WHERE command_status IN ('QUEUED','RUNNING')")
-                                        >= 5)
+                                        >= 5) {
                                     throw new IllegalArgumentException(
                                             "Administrative queue is full");
+                                }
                                 return insert(
                                         c,
-                                        "INSERT INTO admin_commands(command_type,arguments,queued_at,command_status) VALUES (?,?,?,'QUEUED')",
+                                        "INSERT INTO admin_commands(command_type,arguments,queued_at,command_status)"
+                                                + " VALUES (?,?,?,'QUEUED')",
                                         command,
                                         body.toString(),
                                         now());
@@ -515,7 +548,8 @@ public final class RadarController extends HttpServlet {
     }
 
     private Market.Filter filter(HttpServletRequest req) {
-        String date = day(req.getParameter("date")), from = day(req.getParameter("from"));
+        String date = day(req.getParameter("date"));
+        String from = day(req.getParameter("from"));
         String term = Optional.ofNullable(req.getParameter("q")).orElse("").strip();
         if (term.length() > 160) throw new IllegalArgumentException("Search term is too long");
         return new Market.Filter(
@@ -538,8 +572,9 @@ public final class RadarController extends HttpServlet {
             java.util.function.Function<String, String> mapper) {
         String[] values = req.getParameterValues(key);
         if (values == null) return List.of();
-        if (values.length > 30)
+        if (values.length > 30) {
             throw new IllegalArgumentException("Select at most 30 " + key + " filters");
+        }
         return Arrays.stream(values)
                 .filter(s -> !s.isBlank() && s.length() <= 250)
                 .map(mapper)
@@ -586,11 +621,13 @@ public final class RadarController extends HttpServlet {
     private static List<Double> weights(HttpServletRequest req) {
         String raw = req.getParameter("weights");
         if (raw == null) return EmployerAnalysis.DEFAULT_WEIGHTS;
-        if (!raw.matches("\\d{1,3}(,\\d{1,3}){4}"))
+        if (!raw.matches("\\d{1,3}(,\\d{1,3}){4}")) {
             throw new IllegalArgumentException("Enter five integer weights");
+        }
         var values = Arrays.stream(raw.split(",")).map(Double::valueOf).toList();
-        if (values.stream().anyMatch(v -> v > 100))
+        if (values.stream().anyMatch(v -> v > 100)) {
             throw new IllegalArgumentException("Weight outside 0 to 100");
+        }
         return values;
     }
 
@@ -603,8 +640,9 @@ public final class RadarController extends HttpServlet {
     }
 
     private static long safeId(String value) {
-        if (!value.matches("[1-9][0-9]{0,14}"))
+        if (!value.matches("[1-9][0-9]{0,14}")) {
             throw new IllegalArgumentException("Invalid organisation ID");
+        }
         return Long.parseLong(value);
     }
 

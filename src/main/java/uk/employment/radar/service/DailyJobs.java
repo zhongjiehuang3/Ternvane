@@ -29,12 +29,13 @@ public final class DailyJobs {
         return db.transaction(
                 c -> {
                     Market.View view = market.view(c, filter);
-                    if (!view.available())
+                    if (!view.available()) {
                         return new SyncService.Result(
                                 "NO_DATA_CHANGE",
                                 "Awaiting a validated sponsor baseline",
                                 null,
                                 null);
+                    }
                     Market.rebuildIndex(c, view);
                     view = market.view(c, filter);
                     var overview = market.overview(c, view, filter);
@@ -174,7 +175,7 @@ public final class DailyJobs {
                 String status = rs.getString(2), accounts = rs.getString(3), conf = rs.getString(4);
                 long file = rs.getLong(5);
                 String release = rs.getString(6);
-                if (status != null && !status.isBlank() && !status.equalsIgnoreCase("active"))
+                if (status != null && !status.isBlank() && !status.equalsIgnoreCase("active")) {
                     signal(
                             signals,
                             id,
@@ -182,24 +183,27 @@ public final class DailyJobs {
                                     ? "LIQUIDATION_STATUS"
                                     : "REGISTRATION_STATUS",
                             object("status", status, "file", file, "release", release));
-                if (accounts != null && accounts.compareTo(day) < 0)
+                }
+                if (accounts != null && accounts.compareTo(day) < 0) {
                     signal(
                             signals,
                             id,
                             "ACCOUNTS_DUE_PASSED",
                             object("due", accounts, "file", file, "release", release));
-                if (conf != null && conf.compareTo(day) < 0)
+                }
+                if (conf != null && conf.compareTo(day) < 0) {
                     signal(
                             signals,
                             id,
                             "CONFIRMATION_DUE_PASSED",
                             object("due", conf, "file", file, "release", release));
+                }
             }
         }
         for (var e : finance.employers()) {
             var latest = e.current();
             var prior = e.prior();
-            if (negative(latest.metrics().get("net_assets")))
+            if (negative(latest.metrics().get("net_assets"))) {
                 signal(
                         signals,
                         e.id(),
@@ -213,7 +217,8 @@ public final class DailyJobs {
                                 latest.currency(),
                                 "scope",
                                 latest.scope()));
-            if (negative(e.growth().get("cash_delta")))
+            }
+            if (negative(e.growth().get("cash_delta"))) {
                 signal(
                         signals,
                         e.id(),
@@ -225,7 +230,8 @@ public final class DailyJobs {
                                 prior.id(),
                                 "delta",
                                 e.growth().get("cash_delta")));
-            if (e.growth().getOrDefault("liabilities_delta", 0.) > 0)
+            }
+            if (e.growth().getOrDefault("liabilities_delta", 0.) > 0) {
                 signal(
                         signals,
                         e.id(),
@@ -237,14 +243,16 @@ public final class DailyJobs {
                                 prior.id(),
                                 "delta",
                                 e.growth().get("liabilities_delta")));
+            }
             if (prior != null
                     && negative(latest.metrics().get("net_profit"))
-                    && negative(prior.metrics().get("net_profit")))
+                    && negative(prior.metrics().get("net_profit"))) {
                 signal(
                         signals,
                         e.id(),
                         "CONSECUTIVE_LOSSES",
                         object("report", latest.id(), "prior", prior.id()));
+            }
         }
         for (var row :
                 rows(
@@ -265,8 +273,9 @@ public final class DailyJobs {
         }
         var open = new HashMap<String, Long>();
         for (var row :
-                rows(c, "SELECT id,org_id,risk_type FROM risk_events WHERE closed_on IS NULL"))
+                rows(c, "SELECT id,org_id,risk_type FROM risk_events WHERE closed_on IS NULL")) {
             open.put(id(row, "org_id") + "/" + str(row, "risk_type"), id(row, "id"));
+        }
         try (var close = c.prepareStatement("UPDATE risk_events SET closed_on=? WHERE id=?");
                 var save =
                         c.prepareStatement(
@@ -323,7 +332,9 @@ public final class DailyJobs {
                                                     "pension",
                                                     "social_security",
                                                     "staff_costs")
-                                            .contains(k))) financial++;
+                                            .contains(k))) {
+                financial++;
+            }
             if (e.salary() != null) {
                 salary++;
                 references.add(e.salary().wage());
@@ -385,8 +396,9 @@ public final class DailyJobs {
                             day,
                             day,
                             day,
-                            id(view.snapshot(), "file_id")))
+                            id(view.snapshot(), "file_id"))) {
                 movements.put(str(event, "code"), event);
+            }
         }
         try (var st = c.prepareStatement("INSERT INTO industry_metrics VALUES (?,?,?,?,?,?,?,?)")) {
             for (var group : market.industry(c, view, filter, 1500)) {
@@ -450,16 +462,18 @@ public final class DailyJobs {
         values.put("sponsor.county", 1 - id(missing, "county") / (double) rows);
         if (all > 0) {
             values.put("identity.matched", id(counts, "matched") / (double) all);
-            for (String key : List.of("financial", "employees", "wages"))
+            for (String key : List.of("financial", "employees", "wages")) {
                 values.put("accounts." + key, id(coverage, key) / (double) all);
+            }
         }
         values.put(
                 "history.snapshots",
                 (double) number(c, "SELECT COUNT(*) FROM sponsor_snapshots WHERE valid=1"));
         update(c, "DELETE FROM data_quality_metrics WHERE measured_on=?", day);
         try (var put = c.prepareStatement("INSERT INTO data_quality_metrics VALUES (?,?,?,?,?)")) {
-            for (var entry : values.entrySet())
+            for (var entry : values.entrySet()) {
                 batch(put, day, entry.getKey(), now(), entry.getValue(), VERSION);
+            }
             put.executeBatch();
         }
     }
@@ -547,16 +561,18 @@ public final class DailyJobs {
                                     day,
                                     day);
                     for (var wage : wages) {
-                        if (wage.get("prior_end") == null || wage.get("prior_wage") == null)
+                        if (wage.get("prior_end") == null || wage.get("prior_wage") == null) {
                             continue;
+                        }
                         long gap =
                                 java.time.temporal.ChronoUnit.DAYS.between(
                                         LocalDate.parse(str(wage, "prior_end")),
                                         LocalDate.parse(str(wage, "period_start")));
-                        if (gap >= 1 && gap <= 35)
+                        if (gap >= 1 && gap <= 35) {
                             wage.put(
                                     "wage_change",
                                     decimal(wage, "average_wage") - decimal(wage, "prior_wage"));
+                        }
                     }
                     var risk =
                             rows(
@@ -638,6 +654,8 @@ public final class DailyJobs {
                                             "ranking",
                                             "sources",
                                             "quality"));
+                    payload.put("demands", DemandCollector.snapshot(c, day));
+                    payload.put("storage", StorageMonitor.summary(c, day));
                     int revision =
                             1
                                     + (int)

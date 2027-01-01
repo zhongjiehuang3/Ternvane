@@ -1,11 +1,13 @@
 package uk.employment.radar;
 
 import uk.employment.radar.model.Db;
+import uk.employment.radar.service.SyncService;
 import uk.employment.radar.source.Official;
 import uk.employment.radar.source.SponsorRegister;
-import uk.employment.radar.service.SyncService;
+
 import java.nio.file.*;
 import java.time.LocalDate;
+
 import static uk.employment.radar.model.Db.*;
 
 /** Full-size integration test. Never touches configured application data. */
@@ -14,8 +16,9 @@ public class RegisterLoadTest {
         Path input = Path.of(args[0]).toRealPath();
         var day = Official.dateIn(input.getFileName().toString());
         Path tmp = Path.of(args[1]).toRealPath();
-        if (!tmp.getFileName().toString().startsWith("radar-test-"))
+        if (!tmp.getFileName().toString().startsWith("radar-test-")) {
             throw new IllegalArgumentException();
+        }
         var settings =
                 Files.writeString(
                         tmp.resolve("only-test.properties"),
@@ -84,12 +87,15 @@ public class RegisterLoadTest {
                                     number(
                                             c,
                                             "SELECT COUNT(*) FROM sponsor_status_history WHERE event_type='EXIT'"));
-            if (events != 1 || exits != 0)
+            if (events != 1 || exits != 0) {
                 throw new IllegalStateException("Unexpected delta in test database");
+            }
             new SyncService(db).rollbackSponsor();
             if (db.<Long>read(
                             c -> number(c, "SELECT COUNT(*) FROM sponsor_snapshots WHERE valid=1"))
-                    != 1) throw new IllegalStateException("Rollback failure");
+                    != 1) {
+                throw new IllegalStateException("Rollback failure");
+            }
             System.out.println("PASS full-scale isolated import, delta and rollback");
         }
     }

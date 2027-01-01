@@ -121,7 +121,9 @@ public final class Official {
     public void register() throws SQLException {
         db.transaction(
                 c -> {
-                    for (Product p : PRODUCTS)
+                    var products = new ArrayList<>(PRODUCTS);
+                    products.addAll(DemandFeeds.SOURCES);
+                    for (Product p : products) {
                         update(
                                 c,
                                 db.ignore() + " INTO data_sources VALUES (?,?,?,?,?,?)",
@@ -131,6 +133,7 @@ public final class Official {
                                 p.licence,
                                 p.licenceUrl,
                                 p.cadence);
+                    }
                     return null;
                 });
     }
@@ -175,8 +178,9 @@ public final class Official {
     // Node 1 only reads a fixed publisher catalog. Revalidate dates, hosts,
     // release completeness and version ordering here before any downloads.
     static Document catalog(String source, String base) throws IOException, InterruptedException {
-        if (!Set.of("basic", "sponsor", "accounts", "monthly").contains(source))
+        if (!Set.of("basic", "sponsor", "accounts", "monthly").contains(source)) {
             throw new IllegalArgumentException("Unknown source");
+        }
         String host = "ternvane.zhongjiehuang.com";
         var process =
                 new ProcessBuilder(
@@ -204,8 +208,9 @@ public final class Official {
             try (var input = process.getInputStream()) {
                 raw = input.readNBytes(2097153);
             }
-            if (raw.length > 2097152 || raw.length == 0 || process.waitFor() != 0)
+            if (raw.length > 2097152 || raw.length == 0 || process.waitFor() != 0) {
                 throw new IOException("Peer did not supply an index");
+            }
             return Jsoup.parse(new String(raw, StandardCharsets.UTF_8), base);
         } finally {
             if (process.isAlive()) process.destroyForcibly();
@@ -223,7 +228,9 @@ public final class Official {
                 continue;
             }
             if (!"https".equals(uri.getScheme())
-                    || !HOSTS.contains(uri.getHost() == null ? "" : uri.getHost())) continue;
+                    || !HOSTS.contains(uri.getHost() == null ? "" : uri.getHost())) {
+                continue;
+            }
             String name = uri.getPath().replaceFirst(".*/", "");
             String suffix = name.toLowerCase(Locale.ROOT);
             LocalDate day = dateIn(name);
@@ -234,14 +241,17 @@ public final class Official {
                             || !(suffix.contains("register")
                                     || anchor.text()
                                             .toLowerCase(Locale.ROOT)
-                                            .contains("licensed sponsor"))) continue;
-                    if (day == null)
+                                            .contains("licensed sponsor"))) {
+                        continue;
+                    }
+                    if (day == null) {
                         day =
                                 page.select("time[datetime]").stream()
                                         .map(time -> dateIn(time.attr("datetime")))
                                         .filter(Objects::nonNull)
                                         .findFirst()
                                         .orElse(null);
+                    }
                 }
                 case "basic" -> {
                     if (!BASIC_NAME.matcher(name).matches()) continue;
@@ -266,10 +276,13 @@ public final class Official {
         }
         if (out.isEmpty()
                 && source.equals("monthly")
-                && page.text().toLowerCase(Locale.ROOT).contains("unavailable")) return List.of();
-        if (out.isEmpty())
+                && page.text().toLowerCase(Locale.ROOT).contains("unavailable")) {
+            return List.of();
+        }
+        if (out.isEmpty()) {
             throw new IOException(
                     "No official " + source + " files found on the expected publication page");
+        }
         List<Link> sorted =
                 out.values().stream()
                         .sorted(Comparator.comparing(Link::date).thenComparing(Link::version))
@@ -277,8 +290,9 @@ public final class Official {
         var latest = sorted.getLast().date;
         var newest = sorted.stream().filter(link -> link.date.equals(latest)).toList();
         if (source.equals("sponsor")) {
-            if (newest.size() > 1)
+            if (newest.size() > 1) {
                 throw new IOException("Multiple current sponsor attachments require review");
+            }
             return newest;
         }
         if (source.equals("basic")) {
@@ -298,16 +312,18 @@ public final class Official {
                 if (m.find()) {
                     parts.add(Integer.parseInt(m.group(1)));
                     int count = Integer.parseInt(m.group(2));
-                    if (expected > 0 && expected != count)
+                    if (expected > 0 && expected != count) {
                         throw new IOException("Conflicting basic data part counts");
+                    }
                     expected = count;
                 }
             }
             if (expected > 0
                     && (parts.size() != expected
                             || !parts.contains(1)
-                            || !parts.contains(expected)))
+                            || !parts.contains(expected))) {
                 throw new IOException("Official company snapshot has missing parts");
+            }
             return newest;
         }
         return sorted;
@@ -338,8 +354,9 @@ public final class Official {
         try (var input = process.getInputStream()) {
             html = input.readNBytes(12 * 1024 * 1024 + 1);
         }
-        if (process.waitFor() != 0 || html.length > 12 * 1024 * 1024)
+        if (process.waitFor() != 0 || html.length > 12 * 1024 * 1024) {
             throw new IOException("Could not read the official publication page");
+        }
         return Jsoup.parse(new String(html, StandardCharsets.UTF_8), url);
     }
 
@@ -362,9 +379,12 @@ public final class Official {
             // A retired file retains its provenance. Do not re-download it merely
             // because it is still linked on the previous seven days' page.
             if (file.status.equals("ROLLED_BACK")
-                    || (file.path.isEmpty() && file.status.equals("PROCESSED"))) return file;
-            if (Files.isRegularFile(local(file)) && Files.size(local(file)) == file.size)
+                    || (file.path.isEmpty() && file.status.equals("PROCESSED"))) {
                 return file;
+            }
+            if (Files.isRegularFile(local(file)) && Files.size(local(file)) == file.size) {
+                return file;
+            }
         }
         Path partial = db.config.archive.resolve(".partial");
         Files.createDirectories(partial);
@@ -377,8 +397,9 @@ public final class Official {
         long reserve =
                 Math.multiplyExact(
                         1024L * 1024 * 1024, db.config.integer("archive.reserve.gib", 4));
-        if (free < reserve + 64L * 1024 * 1024)
+        if (free < reserve + 64L * 1024 * 1024) {
             throw new IOException("Archive disk reserve reached");
+        }
         for (int attempt = 0; attempt < 2; attempt++) {
             var command =
                     new ArrayList<>(
@@ -404,8 +425,9 @@ public final class Official {
                                     headers.toString(),
                                     "--write-out",
                                     "%{url_effective}"));
-            if (Files.exists(staging) && Files.size(staging) > 0)
+            if (Files.exists(staging) && Files.size(staging) > 0) {
                 command.addAll(List.of("--continue-at", "-"));
+            }
             command.add(link.url);
             var process =
                     new ProcessBuilder(command)
@@ -430,21 +452,24 @@ public final class Official {
                     Files.deleteIfExists(staging);
                     continue;
                 }
-                if (process.exitValue() != 0)
+                if (process.exitValue() != 0) {
                     throw new IOException(
                             "Official file download failed (curl " + process.exitValue() + ")");
+                }
             } finally {
                 if (process.isAlive()) process.destroyForcibly();
             }
             break;
         }
         URI finalUrl = URI.create(Files.readString(receipt).strip());
-        if (!"https".equals(finalUrl.getScheme()) || !HOSTS.contains(finalUrl.getHost()))
+        if (!"https".equals(finalUrl.getScheme()) || !HOSTS.contains(finalUrl.getHost())) {
             throw new IOException("Official file redirected to an unrecognised source");
+        }
         long size = Files.size(staging);
         Long expectedSize = contentLength(headers);
-        if (size == 0 || (expectedSize != null && expectedSize.longValue() != size))
+        if (size == 0 || (expectedSize != null && expectedSize.longValue() != size)) {
             throw new IOException("Official file length differs from response headers");
+        }
         if (link.name().toLowerCase(Locale.ROOT).endsWith(".zip")) {
             try (var zip = new ZipFile(staging.toFile())) {
                 if (zip.size() == 0) throw new IOException("Official ZIP archive has no members");
@@ -455,8 +480,9 @@ public final class Official {
         String upstream = header(headers, "x-amz-checksum-sha256");
         if (upstream != null
                 && upstream.matches("[A-Za-z0-9+/]{43}=")
-                && !HexFormat.of().formatHex(Base64.getDecoder().decode(upstream)).equals(digest))
+                && !HexFormat.of().formatHex(Base64.getDecoder().decode(upstream)).equals(digest)) {
             throw new IOException("Official SHA-256 does not match downloaded file");
+        }
         Path relative =
                 Path.of(
                         link.source,
@@ -504,8 +530,9 @@ public final class Official {
             String out = null;
             for (String line : Files.readAllLines(file, StandardCharsets.ISO_8859_1)) {
                 if (line.startsWith("HTTP/")) out = null;
-                if (line.toLowerCase(Locale.ROOT).startsWith(key + ":"))
+                if (line.toLowerCase(Locale.ROOT).startsWith(key + ":")) {
                     out = line.substring(key.length() + 1).strip();
+                }
             }
             return out;
         } catch (IOException e) {
@@ -515,8 +542,9 @@ public final class Official {
 
     private static Long contentLength(Path headers) {
         String range = header(headers, "content-range");
-        if (range != null && range.matches("bytes .*?/\\d+"))
+        if (range != null && range.matches("bytes .*?/\\d+")) {
             return Long.parseLong(range.substring(range.lastIndexOf('/') + 1));
+        }
         String length = header(headers, "content-length");
         if (length != null && length.matches("\\d+")) {
             return Long.parseLong(length);
@@ -570,16 +598,18 @@ public final class Official {
                     """,
                                                 file.source,
                                                 file.source));
-                if (latest.isEmpty())
+                if (latest.isEmpty()) {
                     throw new IOException("Missing current release during retention check");
+                }
                 for (var part : latest) verified(ref(part));
             }
             Path old = local(file);
             if (!old.getParent().equals(db.config.archive.resolve(file.source))
                     || !old.getFileName().toString().startsWith(file.hash.substring(0, 16) + "-")
                     || Files.isSymbolicLink(old.getParent())
-                    || Files.isSymbolicLink(old))
+                    || Files.isSymbolicLink(old)) {
                 throw new IOException("Unexpected archive path during retention check");
+            }
             if (Files.exists(old)) {
                 verified(file);
                 Files.delete(old);
@@ -598,11 +628,13 @@ public final class Official {
     }
 
     public Path local(FileRef file) {
-        if (file.path.isEmpty())
+        if (file.path.isEmpty()) {
             throw new IllegalArgumentException("Raw attachment no longer retained");
+        }
         Path path = db.config.archive.resolve(file.path).normalize();
-        if (!path.startsWith(db.config.archive))
+        if (!path.startsWith(db.config.archive)) {
             throw new IllegalArgumentException("Bad archive path");
+        }
         return path;
     }
 
@@ -610,8 +642,9 @@ public final class Official {
         Path path = local(file);
         if (!Files.isRegularFile(path)
                 || Files.size(path) != file.size
-                || !file.hash.equals(digest(path)))
+                || !file.hash.equals(digest(path))) {
             throw new IOException("Archive SHA-256 or size mismatch");
+        }
         return path;
     }
 

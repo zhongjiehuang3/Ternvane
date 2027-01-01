@@ -39,8 +39,9 @@ public final class CompanyApi {
     }
 
     private static void validate(String company) {
-        if (company == null || !company.matches("[A-Z0-9]{8}"))
+        if (company == null || !company.matches("[A-Z0-9]{8}")) {
             throw new IllegalArgumentException("Enter a valid Companies House number");
+        }
     }
 
     private void request(String resource, boolean filings) throws Exception {
@@ -48,7 +49,9 @@ public final class CompanyApi {
         if (cached != null
                 && Instant.parse(str(cached, "stored_at"))
                         .plus(Duration.ofDays(7))
-                        .isAfter(Instant.now())) return;
+                        .isAfter(Instant.now())) {
+            return;
+        }
         var builder =
                 HttpRequest.newBuilder(URI.create(ROOT + resource))
                         .timeout(Duration.ofSeconds(30))
@@ -86,8 +89,11 @@ public final class CompanyApi {
                 String wait = response.headers().firstValue("retry-after").orElse("300");
                 long delay = wait.matches("\\d{1,5}") ? Long.parseLong(wait) : 300;
                 Thread.sleep(1000 * Math.max(1, Math.min(delay, 300)));
-            } else if (status >= 500) Thread.sleep((1L << attempt) * 1000);
-            else throw new IOException("Companies House API returned HTTP " + status);
+            } else if (status >= 500) {
+                Thread.sleep((1L << attempt) * 1000);
+            } else {
+                throw new IOException("Companies House API returned HTTP " + status);
+            }
         }
         throw new IOException("Companies House API retry limit reached");
     }
@@ -105,7 +111,7 @@ public final class CompanyApi {
     private static Map<String, Object> prune(JsonNode input, boolean filings) {
         if (filings) {
             List<Map<String, Object>> documents = new ArrayList<>();
-            for (JsonNode item : input.path("items"))
+            for (JsonNode item : input.path("items")) {
                 documents.add(
                         object(
                                 "date",
@@ -116,11 +122,13 @@ public final class CompanyApi {
                                 text(item, "description"),
                                 "transaction_id",
                                 text(item, "transaction_id")));
+            }
             return object("total", input.path("total_count").asInt(), "filings", documents);
         }
         var aliases = new ArrayList<Map<String, Object>>();
-        for (JsonNode name : input.path("previous_company_names"))
+        for (JsonNode name : input.path("previous_company_names")) {
             aliases.add(object("name", text(name, "name"), "ceased_on", text(name, "ceased_on")));
+        }
         return object(
                 "company_number",
                 text(input, "company_number"),

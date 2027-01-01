@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.*;
 import java.util.concurrent.TimeUnit;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static uk.employment.radar.model.Db.*;
 
@@ -25,8 +26,9 @@ class OnDemandTest {
                         + "\ndb.url=jdbc:sqlite:"
                         + root.resolve("test.db")
                         + "\ntimezone=Europe/London\n"
-                        + "schedule.accounts=off\nschedule.basic=off\nschedule.sponsor=off\nschedule.match=off\n"
-                        + "schedule.charts=off\nschedule.report=off\nschedule.retry=off\n"
+                        + "schedule.accounts=off\nschedule.basic=off\nschedule.sponsor=off\n"
+                        + "schedule.match=off\nschedule.charts=off\nschedule.report=off\n"
+                        + "schedule.retry=off\nschedule.demand=off\nschedule.maintenance=off\n"
                         + overrides);
     }
 

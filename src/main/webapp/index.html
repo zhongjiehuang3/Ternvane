@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark light">
   <link rel="icon" href="data:,">
   <title>UK Employment Radar</title>
-  <link rel="stylesheet" href="assets/radar.css?v=2">
+  <link rel="stylesheet" href="assets/radar.css">
   <script defer src="assets/vendor/echarts.min.js"></script>
-  <script type="module" src="assets/radar.js?v=2"></script>
+  <script type="module" src="assets/radar.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to analysis</a>
@@ -19,20 +19,39 @@
     </a>
     <nav id="navigation"></nav>
     <div class="sidebar-foot">
-      <a href="#/quality" class="source-indicator"><i class="signal"></i><span><strong>Official data only</strong><small id="sidebar-status">Connecting to data</small></span><span aria-hidden="true">›</span></a>
+      <a href="#/quality" class="source-indicator"><i class="signal"></i><span><strong>Data sources</strong><small id="sidebar-status">Connecting to data</small></span><span aria-hidden="true">›</span></a>
     </div>
   </aside>
-  <button type="button" id="nav-overlay" class="nav-overlay" aria-label="Close navigation" hidden></button>
+  <button
+    type="button"
+    id="nav-overlay"
+    class="nav-overlay"
+    aria-label="Close navigation"
+    hidden
+  ></button>
   <div class="workspace">
     <header class="topbar">
       <div class="breadcrumbs">
-        <button type="button" class="icon-button menu-trigger" id="mobile-menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
+        <button
+          type="button"
+          class="icon-button menu-trigger"
+          id="mobile-menu"
+          aria-label="Open navigation"
+          aria-controls="sidebar"
+          aria-expanded="false"
+        ></button>
         <span class="breadcrumb-root">Workspace</span><span class="separator">/</span><strong id="breadcrumb">Market Overview</strong>
       </div>
       <div class="topbar-actions">
         <a class="data-pulse" href="#/quality" id="data-pulse"><i class="signal"></i><span>Loading data status</span></a>
         <button type="button" class="button" data-language lang="zh-CN">中文</button>
-        <button class="icon-button" id="theme-toggle" type="button" title="Switch appearance" aria-label="Switch appearance"></button>
+        <button
+          class="icon-button"
+          id="theme-toggle"
+          type="button"
+          title="Switch appearance"
+          aria-label="Switch appearance"
+        ></button>
       </div>
     </header>
     <main id="main-content" tabindex="-1">

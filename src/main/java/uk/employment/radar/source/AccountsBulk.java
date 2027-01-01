@@ -53,14 +53,16 @@ public final class AccountsBulk {
         var set =
                 new Targets(
                         numbers, hash(String.join(",", numbers) + "|" + AccountsParser.VERSION));
-        if (!numbers.isEmpty())
+        if (!numbers.isEmpty()) {
             db.transaction(
                     c -> {
                         if (number(
                                         c,
                                         "SELECT COUNT(*) FROM accounts_batches WHERE target_hash=?",
                                         set.fingerprint)
-                                > 0) return null;
+                                > 0) {
+                            return null;
+                        }
                         long batch =
                                 1
                                         + number(
@@ -80,15 +82,17 @@ public final class AccountsBulk {
                         try (var add =
                                 c.prepareStatement("INSERT INTO accounts_targets VALUES(?,?)")) {
                             int pending = 0;
-                            for (String n : numbers)
+                            for (String n : numbers) {
                                 if (!known.contains(n)) {
                                     SponsorRegister.batch(add, n, batch);
                                     if (++pending % 1000 == 0) add.executeBatch();
                                 }
+                            }
                             add.executeBatch();
                         }
                         return null;
                     });
+        }
         return set;
     }
 
@@ -129,9 +133,11 @@ public final class AccountsBulk {
                                             rows(
                                                     c,
                                                     "SELECT company_number FROM accounts_targets WHERE first_batch>?",
-                                                    last))
-                                        if (targets.numbers.contains(str(row, "company_number")))
+                                                    last)) {
+                                        if (targets.numbers.contains(str(row, "company_number"))) {
                                             set.add(str(row, "company_number"));
+                                        }
+                                    }
                                     return set;
                                 });
         boolean verified = last == 0;
@@ -149,12 +155,13 @@ public final class AccountsBulk {
                     String filename = member.getName().replaceFirst(".*/", "");
                     var match = ENTRY.matcher(filename);
                     if (!match.matches()) continue;
-                    if (++entries % 3000 == 0 && db.config.mysql)
+                    if (++entries % 3000 == 0 && db.config.mysql) {
                         progress.report(
                                 "parsing accounts " + file.version(),
                                 file.size(),
                                 file.size(),
                                 entries);
+                    }
                     String number = match.group(1).toUpperCase(Locale.ROOT);
                     if (!required.contains(number)) continue;
                     if (!verified) {
@@ -184,9 +191,10 @@ public final class AccountsBulk {
                             int inside = 0;
                             ZipEntry entry;
                             while ((entry = nested.getNextEntry()) != null) {
-                                if (++inside > 80)
+                                if (++inside > 80) {
                                     throw new IOException(
                                             "Accounts ZIP package contains too many members");
+                                }
                                 if (entry.isDirectory()
                                         || !entry.getName()
                                                 .toLowerCase(Locale.ROOT)
@@ -218,8 +226,9 @@ public final class AccountsBulk {
                         try (var input =
                                 new CheckedInputStream(zip.getInputStream(member), new CRC32())) {
                             byte[] document = limited(input);
-                            if (member.getCrc() != input.getChecksum().getValue())
+                            if (member.getCrc() != input.getChecksum().getValue()) {
                                 throw new IOException("Accounts member CRC mismatch");
+                            }
                             docs++;
                             var report =
                                     process(
@@ -234,11 +243,15 @@ public final class AccountsBulk {
                             fact = report.available;
                         }
                     }
-                    if (fact) parsed++;
-                    else skipped++;
+                    if (fact) {
+                        parsed++;
+                    } else {
+                        skipped++;
+                    }
                 }
-                if (entries < db.config.integer("accounts.minimum.entries", 50))
+                if (entries < db.config.integer("accounts.minimum.entries", 50)) {
                     throw new IOException("Accounts archive lacks expected instance documents");
+                }
                 if (reports > 0) {
                     update(c, "DELETE FROM system_settings WHERE setting_key='market.dirty'");
                     update(
@@ -257,7 +270,7 @@ public final class AccountsBulk {
                         parsed,
                         skipped,
                         reports);
-                if (last == 0)
+                if (last == 0) {
                     update(
                             c,
                             "UPDATE source_files SET status='PROCESSED',records_count=?,detail=? WHERE id=?",
@@ -269,6 +282,7 @@ public final class AccountsBulk {
                                     + " · no facts or skipped "
                                     + skipped,
                             file.id());
+                }
                 c.commit();
             } catch (IOException | SQLException | RuntimeException e) {
                 c.rollback();
@@ -313,24 +327,28 @@ public final class AccountsBulk {
                             c,
                             "SELECT id,available_on FROM financial_reports WHERE document_key=?",
                             docKey);
-            String day = file.day();
-            String filed = r.filedOn();
-            if (filed != null && filed.compareTo(day) > 0) filed = null;
-            String[] range = filingWindow(file);
-            if (filed == null && range[0] != null && range[0].equals(range[1])) filed = range[0];
+            String availableOn = file.day();
+            String filedOn = r.filedOn();
+            if (filedOn != null && filedOn.compareTo(availableOn) > 0) filedOn = null;
+            String[] filingRange = filingWindow(file);
+            if (filedOn == null && filingRange[0] != null && filingRange[0].equals(filingRange[1])) {
+                filedOn = filingRange[0];
+            }
             if (known != null) {
-                if (day.compareTo(str(known, "available_on")) < 0)
+                if (availableOn.compareTo(str(known, "available_on")) < 0) {
                     update(
                             c,
-                            "UPDATE financial_reports SET available_on=?,file_id=?,source_id=?,archive_member=?,filing_from=?,filing_to=?,filed_on=? WHERE id=?",
-                            day,
+                            "UPDATE financial_reports SET available_on=?,file_id=?,source_id=?,"
+                                    + "archive_member=?,filing_from=?,filing_to=?,filed_on=? WHERE id=?",
+                            availableOn,
                             file.id(),
                             file.source(),
                             member,
-                            range[0],
-                            range[1],
-                            filed,
+                            filingRange[0],
+                            filingRange[1],
+                            filedOn,
                             id(known, "id"));
+                }
                 continue;
             }
             long report =
@@ -346,10 +364,10 @@ public final class AccountsBulk {
                             number,
                             file.id(),
                             member,
-                            day,
-                            range[0],
-                            range[1],
-                            filed,
+                            availableOn,
+                            filingRange[0],
+                            filingRange[1],
+                            filedOn,
                             r.start(),
                             r.end(),
                             r.scope(),
@@ -366,13 +384,14 @@ public final class AccountsBulk {
                     c,
                     "INSERT INTO financial_metrics VALUES (" + marks(args.size()) + ")",
                     args.toArray());
-            if (r.wageReference() != null)
+            if (r.wageReference() != null) {
                 update(
                         c,
                         "INSERT INTO salary_metrics VALUES (?,?,?)",
                         report,
                         r.wageReference(),
                         "annual-wages-1");
+            }
             inserted++;
         }
         return new Processed(!reports.isEmpty(), inserted);
@@ -380,8 +399,9 @@ public final class AccountsBulk {
 
     private static byte[] limited(InputStream input) throws IOException {
         byte[] bytes = input.readNBytes(MAX_DOCUMENT + 1);
-        if (bytes.length > MAX_DOCUMENT)
+        if (bytes.length > MAX_DOCUMENT) {
             throw new IOException("Accounts instance document exceeds the parser size limit");
+        }
         return bytes;
     }
 

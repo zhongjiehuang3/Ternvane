@@ -43,7 +43,12 @@ fi
 count=$(mysql --defaults-file=/etc/ternvane/client.cnf --no-login-paths -N -B ternvane -e \
     "SELECT (SELECT COUNT(*) FROM data_sync_runs WHERE status='RUNNING')+(SELECT COUNT(*) FROM admin_commands WHERE command_status='RUNNING')+(1-IS_FREE_LOCK('employment_radar_ingest_v1'))")
 if [[ $count != 0 ]]; then echo 'A job is running. Defer this update.' >&2; exit 3; fi
+# In a coordinated release, leave the replaced worker outside the live tree until acceptance.
 old="$stage.prior"
+if [[ -n ${TERNVANE_HOLD_PRIOR:-} ]]; then
+    [[ -d $TERNVANE_HOLD_PRIOR && ! -L $TERNVANE_HOLD_PRIOR ]]
+    old="$(realpath "$TERNVANE_HOLD_PRIOR")/worker"
+fi
 test ! -e "$old"
 if [[ -d "$base/worker" ]]; then mv "$base/worker" "$old"; fi
 if ! mv "$stage" "$base/worker"; then
@@ -58,4 +63,4 @@ if ! runuser -u ternvane -- env RADAR_CONFIG=/etc/ternvane/worker.properties \
     exit 1
 fi
 rm -f /run/ternvane-sync/next
-if [[ -d "$old" ]]; then rm -r -- "$old"; fi
+if [[ -z ${TERNVANE_HOLD_PRIOR:-} && -d "$old" ]]; then rm -r -- "$old"; fi

@@ -1,0 +1,83 @@
+#!/bin/bash
+# Read-only. Pass the phase and the node. Run on the node via stdin as root.
+set -euo pipefail
+[[ $# == 2 && $1 =~ ^(before|after|rollback)$ && $2 =~ ^(1|2|4)$ ]]
+phase=$1
+node=$2
+port=88$node
+site=www.zhongjiehuang.com
+app=ternvane.zhongjiehuang.com
+checked=(curl -q -sS --noproxy '*' --max-time 60 --resolve "$app:443:127.0.0.1" --resolve "$site:443:127.0.0.1" -b "__Host-zh-node=$node")
+date -u +"%FT%TZ $phase host $node"
+systemctl is-active tomcat nginx application-admission.service
+nginx -t
+cd /var/lib/tomcat/webapps
+sha256sum ROOT.war ternvane.war ternvane/WEB-INF/classes/uk/employment/radar/model/Db.class
+sha256sum /usr/local/share/zh-routing/client.js /etc/portfolio-observe/{site.inc,http.inc} ROOT/{,zh/}privacy.html /var/lib/application-cluster/app-config/ternvane.properties
+if [[ $node == 2 ]]; then
+    sha256sum /etc/ternvane/worker.properties
+    systemctl is-active ternvane-sync.timer
+fi
+python3 - "$phase" "$node" <<'PY'
+import hashlib, sys, zipfile, pathlib
+
+phase, node = sys.argv[1:]
+for name in ['ROOT', 'ternvane']:
+    with zipfile.ZipFile(name + '.war') as z:
+        live = {
+            str(p.relative_to(name)): p
+            for p in pathlib.Path(name).rglob('*')
+            if p.is_file()
+        }
+        packed = {p for p in z.namelist() if not p.endswith('/')}
+        assert set(live) - {'META-INF/war-tracker'} == packed, 'live directory manifest mismatch'
+        for f in packed:
+            body = live[f].read_bytes()
+            assert body == z.read(f), f
+        print(name, len(packed), 'live files verified')
+PY
+for base in "http://127.0.0.1:$port/ternvane" "https://$app"; do
+    "${checked[@]}" -f "$base/api/health" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert r["status"] == "ok" and str(r["node"]) == sys.argv[1] and r["database"] == "MySQL"
+print(r)
+' "$node"
+done
+headers=$("${checked[@]}" -f -D - -o /dev/null "https://$app/")
+grep -Fi "default-src 'self'" <<<"$headers" >/dev/null
+grep -Fi "frame-ancestors 'none'" <<<"$headers" >/dev/null
+grep -Fi 'nosniff' <<<"$headers" >/dev/null
+grep -Ei '^Strict-Transport-Security: max-age=[1-9]' <<<"$headers" >/dev/null
+[[ $("${checked[@]}" -H 'Content-Type: application/json' -d '{"action":"status"}' -o /dev/null -w '%{http_code}' "https://$app/api/admin") == 403 ]]
+for host in "$site" "$app"; do
+    [[ $("${checked[@]}" -o /dev/null -w '%{http_code}' "https://$host/WEB-INF/web.xml") =~ ^(403|404)$ ]]
+    [[ $(curl -qsS --noproxy '*' --resolve "$host:80:127.0.0.1" -o /dev/null -w '%{redirect_url}' "http://$host/") == "https://$host/" ]]
+done
+for url in privacy.html zh/privacy.html files/zhongjie-huang-cv-en.pdf files/zhongjie-huang-cv-zh.pdf; do
+    "${checked[@]}" -f -o /dev/null "https://$site/$url"
+done
+"${checked[@]}" -f "https://$site/api/server" | python3 -c 'import json, sys; assert str(json.load(sys.stdin)["serverId"]) == sys.argv[1]' "$node"
+"${checked[@]}" -f "http://127.0.0.1:$port/ternvane/api/overview" | python3 -c 'import sys, json; assert json.load(sys.stdin)["available"]'
+echo 'Passed HTTPS redirects, headers, identity, protected routes, privacy pages, CVs, health and overview'
+if [[ $phase == after ]]; then
+    headers=$("${checked[@]}" -f -D - -o /dev/null -H "Origin: https://$site" "https://$app/api/highlights")
+    grep -Fi "Access-Control-Allow-Origin: https://$site" <<<"$headers" >/dev/null
+    if grep -Ei '^(Access-Control-Allow-Credentials:|Set-Cookie:|Access-Control-Allow-Origin: \*)' <<<"$headers"; then exit 1; fi
+    "${checked[@]}" -f "https://$app/api/highlights" | python3 -c '
+import json, sys, datetime
+d = json.load(sys.stdin)
+assert len(d["items"]) >= 2 and len(d["items"]) <= 8
+assert len(set(r["organisation"] for r in d["items"])) == len(d["items"])
+assert all(r["details"]["tasks"] and r["url"].startswith("https://") for r in d["items"])
+print(d["day"], len(d["items"]), "public highlights")
+'
+    "${checked[@]}" -f "https://$app/api/reports" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["report"]
+s = d["demands"]
+assert s["checked"] == s["expected"] and len(s["items"]) > 1
+assert d["storage"]["databaseBytes"] > 0
+print(d["day"], s["count"], "tracked,", len(s["items"]), "selected,", d["storage"]["alert_level"])
+'
+fi

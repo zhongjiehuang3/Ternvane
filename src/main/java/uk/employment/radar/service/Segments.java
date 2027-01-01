@@ -67,12 +67,14 @@ public final class Segments {
                         case "town" -> Text.key(e.town());
                         default -> Text.key(e.county());
                     };
-            if (category == null || category.isEmpty())
+            if (category == null || category.isEmpty()) {
                 category = byIndustry ? "Unknown" : "unknown";
+            }
             Set<String> keys = codes.get(e.number());
             if (keys == null || keys.isEmpty()) keys = Set.of(category);
-            for (String key : keys)
+            for (String key : keys) {
                 stats.computeIfAbsent(key, k -> new Distribution()).add(e, threshold);
+            }
         }
         var historical =
                 filter.filtered() || (filter.multi() && byIndustry)
@@ -90,7 +92,9 @@ public final class Segments {
                     rows(
                             c,
                             "SELECT sic,additions,exits FROM industry_metrics WHERE observed_on=?",
-                            view.sourceDay())) flows.put(str(movement, "sic"), movement);
+                            view.sourceDay())) {
+                flows.put(str(movement, "sic"), movement);
+            }
         }
         for (var row : groups) {
             String key = str(row, byIndustry ? "code" : "place");
@@ -112,11 +116,13 @@ public final class Segments {
                 if (movement != null
                         && movement.get("additions") != null
                         && movement.get("exits") != null) {
-                    long delta = id(movement, "additions") - id(movement, "exits"),
-                            prior = id(row, "population") - delta;
+                    long netChange = id(movement, "additions") - id(movement, "exits");
+                    long previousPopulation = id(row, "population") - netChange;
                     row.put("additions", movement.get("additions"));
                     row.put("exits", movement.get("exits"));
-                    row.put("growth_rate", prior > 0 ? (double) delta / prior : null);
+                    row.put(
+                            "growth_rate",
+                            previousPopulation > 0 ? (double) netChange / previousPopulation : null);
                 }
             } else if (!changes || filter.filtered()) {
                 row.put("additions", null);
@@ -165,23 +171,26 @@ public final class Segments {
 
         void add(EmployerAnalysis.Employer e, int threshold) {
             if (e.current().metrics().keySet().stream()
-                    .anyMatch(EmployerAnalysis.FINANCE_KEYS::contains)) financial++;
+                    .anyMatch(EmployerAnalysis.FINANCE_KEYS::contains)) {
+                financial++;
+            }
             if (e.salary() != null) {
                 pay.add(e.salary().wage());
                 if (e.salary().wage() > threshold) high++;
             }
-            Double staff = e.current().value("employees");
-            if (staff != null)
+            Double headcount = e.current().value("employees");
+            if (headcount != null) {
                 bands.merge(
-                        staff < 10
+                        headcount < 10
                                 ? "0–9"
-                                : staff < 50
+                                : headcount < 50
                                         ? "10–49"
-                                        : staff < 250
+                                        : headcount < 250
                                                 ? "50–249"
-                                                : staff < 1000 ? "250–999" : "1,000+",
+                                                : headcount < 1000 ? "250–999" : "1,000+",
                         1L,
                         Long::sum);
+            }
             if (e.growth().containsKey("revenue")) growth.add(e.growth().get("revenue"));
         }
     }

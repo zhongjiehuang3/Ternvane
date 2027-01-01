@@ -140,8 +140,9 @@ public final class AccountsParser {
 
     private static void tag(
             Map<String, Tag> tags, String metric, boolean instant, String... names) {
-        for (int i = 0; i < names.length; i++)
+        for (int i = 0; i < names.length; i++) {
             tags.put(names[i].toLowerCase(Locale.ROOT), new Tag(metric, i, instant));
+        }
     }
 
     private record Context(
@@ -185,8 +186,9 @@ public final class AccountsParser {
                 && filename.toLowerCase(Locale.ROOT).matches(".*\\.x?html?$")) {
             try (var stream = new ByteArrayInputStream(bytes)) {
                 Document alternative = Jsoup.parse(stream, null, "", Parser.htmlParser());
-                if (document.getAllElements().size() < alternative.getAllElements().size())
+                if (document.getAllElements().size() < alternative.getAllElements().size()) {
                     document = alternative;
+                }
             }
         }
         return facts(document, companyNumber, balanceDay);
@@ -210,8 +212,11 @@ public final class AccountsParser {
                         String value = local(measure).toUpperCase(Locale.ROOT);
                         if (token.endsWith(":pure")
                                 || token.endsWith(":employees")
-                                || token.equals("pure")) units.put(element.id(), "COUNT");
-                        else if (CURRENCY.matcher(value).matches()) units.put(element.id(), value);
+                                || token.equals("pure")) {
+                            units.put(element.id(), "COUNT");
+                        } else if (CURRENCY.matcher(value).matches()) {
+                            units.put(element.id(), value);
+                        }
                     }
                 }
                 case "context" -> {
@@ -296,10 +301,11 @@ public final class AccountsParser {
         for (var item : periods) {
             Context ctx = canonical(contexts.get(item.attr("contextRef")), inherited);
             String start = validDay(item.text());
-            if (ctx != null && !ctx.segment && start != null && ctx.end.equals(balanceDay))
+            if (ctx != null && !ctx.segment && start != null && ctx.end.equals(balanceDay)) {
                 startDates
                         .computeIfAbsent(ctx.scope + "|" + ctx.end, ignored -> new TreeSet<>())
                         .add(start);
+            }
         }
         for (var item : counts) {
             Context ctx = canonical(contexts.get(item.attr("contextRef")), inherited);
@@ -324,12 +330,14 @@ public final class AccountsParser {
                             && candidateCtx.scope.equals(ctx.scope)
                             && candidateCtx.end.equals(ctx.end)
                             && unit != null
-                            && !unit.equals("COUNT")) relevant.add(unit);
+                            && !unit.equals("COUNT")) {
+                        relevant.add(unit);
+                    }
                 }
                 if (relevant.isEmpty()) relevant.add("XXX");
                 currencies.put(grouping, relevant);
             }
-            for (String unit : relevant)
+            for (String unit : relevant) {
                 put(
                         result,
                         new Period(ctx.start, ctx.end, ctx.scope, unit),
@@ -337,14 +345,16 @@ public final class AccountsParser {
                         value,
                         item,
                         ctx);
+            }
         }
         for (Element item : measures) {
             Tag tag = TAGS.get(tagName(item));
             if (!tag.instant) continue;
             Context ctx = canonical(contexts.get(item.attr("contextRef")), inherited);
             String unit = units.get(item.attr("unitRef"));
-            if (ctx == null || ctx.segment || !ctx.instant || unit == null || unit.equals("COUNT"))
+            if (ctx == null || ctx.segment || !ctx.instant || unit == null || unit.equals("COUNT")) {
                 continue;
+            }
             Double value = numeric(item);
             if (value == null) continue;
             Set<String> starts = startDates.get(ctx.scope + "|" + ctx.end);
@@ -355,8 +365,9 @@ public final class AccountsParser {
         for (var entry : result.entrySet()) {
             var key = entry.getKey();
             if (key.end.compareTo(balanceDay) > 0
-                    || LocalDate.parse(key.end).isBefore(LocalDate.parse(balanceDay).minusYears(2)))
+                    || LocalDate.parse(key.end).isBefore(LocalDate.parse(balanceDay).minusYears(2))) {
                 continue;
+            }
             Map<String, Double> values = new LinkedHashMap<>();
             Map<String, Object> provenance = new LinkedHashMap<>();
             var evidence = entry.getValue();
@@ -389,8 +400,9 @@ public final class AccountsParser {
                     && !employees.conflict
                     && wages.number >= 0
                     && employees.number > 0
-                    && wages.context.comparable().equals(employees.context.comparable()))
+                    && wages.context.comparable().equals(employees.context.comparable())) {
                 reference = wages.number / employees.number;
+            }
             reports.add(
                     new Report(
                             key.start,
@@ -420,12 +432,15 @@ public final class AccountsParser {
         if (instant) end = validDay(child(item, "instant"));
         if (id.isBlank()
                 || end == null
-                || (!instant && (start == null || start.compareTo(end) > 0))) return null;
+                || (!instant && (start == null || start.compareTo(end) > 0))) {
+            return null;
+        }
         if (entity == null || entity.isBlank()) return null;
         String code = entity.strip().toUpperCase(Locale.ROOT);
         if (code.matches("[A-Z0-9]{8}") && !code.equals(number)) return null;
-        if (code.matches("[0-9]{1,7}") && !("0".repeat(8 - code.length()) + code).equals(number))
+        if (code.matches("[0-9]{1,7}") && !("0".repeat(8 - code.length()) + code).equals(number)) {
             return null;
+        }
         String scope = "UNCLASSIFIED";
         boolean segment = false;
         for (Element child : item.getAllElements()) {
@@ -437,13 +452,17 @@ public final class AccountsParser {
             if (dimension.contains("groupcompany")
                     || dimension.contains("companygroup")
                     || dimension.contains("consolidation")) {
-                if (member.matches("group(member)?|consolidated(member)?|groupaccounts"))
+                if (member.matches("group(member)?|consolidated(member)?|groupaccounts")) {
                     scope = "GROUP";
-                else if (member.matches(
-                        "company(member)?|entity(member)?|parentcompany(member)?|separate(member)?|individual(member)?"))
+                } else if (member.matches(
+                        "company(member)?|entity(member)?|parentcompany(member)?|separate(member)?|individual(member)?")) {
                     scope = "ENTITY";
-                else segment = true;
-            } else segment = true;
+                } else {
+                    segment = true;
+                }
+            } else {
+                segment = true;
+            }
         }
         return new Context(id, code, start, end, scope, segment, instant);
     }
@@ -451,7 +470,9 @@ public final class AccountsParser {
     private static Context canonical(Context context, String inherited) {
         if (context == null
                 || !context.scope.equals("UNCLASSIFIED")
-                || inherited.equals("UNCLASSIFIED")) return context;
+                || inherited.equals("UNCLASSIFIED")) {
+            return context;
+        }
         return new Context(
                 context.id,
                 context.entity,
@@ -467,8 +488,9 @@ public final class AccountsParser {
     }
 
     private static String child(Element item, String tag) {
-        for (Element child : item.getAllElements())
+        for (Element child : item.getAllElements()) {
             if (local(child.normalName()).equalsIgnoreCase(tag)) return child.text();
+        }
         return null;
     }
 
@@ -482,12 +504,13 @@ public final class AccountsParser {
         var facts = all.computeIfAbsent(key, ignored -> new LinkedHashMap<>());
         var prior = facts.get(tag.metric);
         String label = item.hasAttr("name") ? item.attr("name") : item.tagName();
-        if (prior == null || prior.priority > tag.priority)
+        if (prior == null || prior.priority > tag.priority) {
             facts.put(tag.metric, new Fact(value, label, context, tag.priority, false));
-        else if (prior.priority == tag.priority && Double.compare(prior.number, value) != 0)
+        } else if (prior.priority == tag.priority && Double.compare(prior.number, value) != 0) {
             facts.put(
                     tag.metric,
                     new Fact(prior.number, prior.tag, prior.context, prior.priority, true));
+        }
     }
 
     private static String validDay(String value) {
@@ -512,8 +535,9 @@ public final class AccountsParser {
         if ("true".equalsIgnoreCase(element.attr("xsi:nil"))) return null;
         String format = local(element.attr("format")).toLowerCase(Locale.ROOT).replace("-", "");
         String original = element.text().strip().replace('−', '-').replace('–', '-');
-        if (format.equals("zerodash") || format.equals("fixedzero"))
+        if (format.equals("zerodash") || format.equals("fixedzero")) {
             return original.matches("[-—0]") ? 0.0 : null;
+        }
         if (!format.isEmpty()
                 && !Set.of(
                                 "numdotdecimal",
@@ -525,9 +549,12 @@ public final class AccountsParser {
                                 "numcommadot",
                                 "numunitdecimal",
                                 "numunitdecimalin")
-                        .contains(format)) return null;
-        if (format.contains("unitdecimal") && !original.matches("[0-9\u00a0 ]+(?:\\.[0-9]+)?"))
+                        .contains(format)) {
             return null;
+        }
+        if (format.contains("unitdecimal") && !original.matches("[0-9\u00a0 ]+(?:\\.[0-9]+)?")) {
+            return null;
+        }
         String raw = original.replaceAll("[\\s\\u00a0\\u202f]", "");
         boolean bracket = raw.startsWith("(") && raw.endsWith(")");
         if (bracket) raw = raw.substring(1, raw.length() - 1);

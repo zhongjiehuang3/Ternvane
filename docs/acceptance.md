@@ -2,9 +2,9 @@
 
 [English](acceptance.md) · [简体中文](acceptance.zh-CN.md)
 
-12 December 2026, Europe/London. These figures record the first acceptance run. The application queries its database or recalculates from source files for current values.
+12 December 2026, `Europe/London`. These figures record the first acceptance run. The application queries its database or recalculates from source files for current values.
 
-[Online access](https://ternvane.zhongjiehuang.com/) · [Daily report](https://ternvane.zhongjiehuang.com/#/daily) · [Data quality](https://ternvane.zhongjiehuang.com/#/quality) · [Operational instructions](../README.md) · [Operational Note](operations.md) · [Mobile Screenshots](mobile.png)
+[Online access](https://ternvane.zhongjiehuang.com/) · [Daily report](https://ternvane.zhongjiehuang.com/#/daily) · [Data quality](https://ternvane.zhongjiehuang.com/#/quality) · [README](../README.md) · [Operations guide](operations.md) · [Mobile screenshot](mobile.png)
 
 ![Market overview of real production data](overview.png)
 
@@ -46,33 +46,33 @@ Seven [daily accounts ZIPs](https://download.companieshouse.gov.uk/en_accountsda
 
 | Module | Interactive view |
 |---|---|
-| [Market Overview](https://ternvane.zhongjiehuang.com/#/overview) | City Rankings, Match Ring Charts, Field Coverage, Route Distribution, Total Breakout, Inbound and Outbound Columns, Net Growth, Cumulative Change, Rating Stacking, Calendar Heatmaps |
-| [Sponsorship Intelligence](https://ternvane.zhongjiehuang.com/#/sponsorship) | Current rating and route, state sangki, observation time, day change, county and date heat, event timeline |
-| [Geographic Intelligence](https://ternvane.zhongjiehuang.com/#/geographic) | City and County Rankings, Coverage, Over-Threshold Institutions, Entry, Output, Regional Trends, Ranking Competition and Time Heatmap |
-| [Industry Intelligence](https://ternvane.zhongjiehuang.com/#/industry) | SIC tree chart, sunrise chart, employee size, industry and county crossover, wages, growth, trends and rankings |
-| [Salary Intelligence](https://ternvane.zhongjiehuang.com/#/salary) | Fixed wage box, threshold sensitivity, population scatter, revenue bubble, industry and region median, fiscal period history, threshold-over trends, coverage |
-| [Financial Intelligence](https://ternvane.zhongjiehuang.com/#/financial) | Revenue vs. Profit, Assets vs. Liabilities, Size, Maturity, Box Line, Growth Matrix, History and Multi-Company Comparisons |
-| [Growth Intelligence](https://ternvane.zhongjiehuang.com/#/growth) | Revenue and Employee Quadrants, Growth Rankings, Growth Matrix, Financial Year Trends, Industry Heat |
-| [Risk Intelligence](https://ternvane.zhongjiehuang.com/#/risks) | Signal types, industries, time series, new signal heat, financial breakouts and enterprise events |
-| [Employer Ranking](https://ternvane.zhongjiehuang.com/#/ranking) | Hierarchical ranking, radar, weighted composition, score distribution, coverage variance, historical rankings and ranking competitions |
-| [Company Explorer](https://ternvane.zhongjiehuang.com/#/companies) | Match basis, single-institution profile, reporting details, salary, number, finance, risk events, score, peer median, and 2–4 home comparison |
-| [Historical Replay](https://ternvane.zhongjiehuang.com/#/replay) | Date comparison, city/county and industry rankings, business scores, playback and speed controls |
-| [Daily Intelligence](https://ternvane.zhongjiehuang.com/#/daily) | Model-free statistical reports, date comparison bar charts, source statuses, clickable modules and agencies |
-| [Data Quality](https://ternvane.zhongjiehuang.com/#/quality) | Match funnel, field coverage heat, check timeline, success rate, integrity, task timeout, exception distribution, original file retention |
-| [System Settings](https://ternvane.zhongjiehuang.com/#/settings) | Scheduling, versioning, operation queues, synchronization, manual verification and rollback controls. This page is for configuration and description |
+| [Market Overview](https://ternvane.zhongjiehuang.com/#/overview) | City rankings, match rates, disclosure coverage, routes, register totals, entries and exits, net and cumulative changes, ratings and a calendar heatmap |
+| [Sponsorship Intelligence](https://ternvane.zhongjiehuang.com/#/sponsorship) | Ratings and routes, a Sankey diagram of status changes, time observed, daily changes, a county-by-date heatmap and an event timeline |
+| [Geographic Intelligence](https://ternvane.zhongjiehuang.com/#/geographic) | Town and county rankings, coverage, organisations above the wage threshold, entries and exits, trends, changes in rank and a time heatmap |
+| [Industry Intelligence](https://ternvane.zhongjiehuang.com/#/industry) | SIC treemap and sunburst, headcount bands, industries by county, wages, growth, trends and changes in rank |
+| [Salary Intelligence](https://ternvane.zhongjiehuang.com/#/salary) | Wage bands, threshold sensitivity, headcount scatter plot, revenue bubble chart, industry and regional medians, reporting periods, above-threshold trends and coverage |
+| [Financial Intelligence](https://ternvane.zhongjiehuang.com/#/financial) | Revenue and profit, assets and liabilities, employer size, age of accounts, box plots, growth matrix, history and company comparisons |
+| [Growth Intelligence](https://ternvane.zhongjiehuang.com/#/growth) | Revenue and headcount quadrants, growth rankings, growth matrix, financial year trends and an industry heatmap |
+| [Risk Intelligence](https://ternvane.zhongjiehuang.com/#/risks) | Signal types, industries, time series, heatmap of new signals, financial scatter plots and company events |
+| [Employer Ranking](https://ternvane.zhongjiehuang.com/#/ranking) | Rankings by coverage tier, radar chart, score weights and distribution, coverage scatter plot, historical ranks and ranking changes |
+| [Company Explorer](https://ternvane.zhongjiehuang.com/#/companies) | Matching evidence, company profile, filings, wages, headcount, accounts, risks, scores, peer medians and comparisons of 2–4 organisations |
+| [Historical Replay](https://ternvane.zhongjiehuang.com/#/replay) | Date comparisons, town, county and industry rankings, employer scores, playback and speed controls |
+| [Daily Intelligence](https://ternvane.zhongjiehuang.com/#/daily) | Rule-based statistical reports, date comparison charts, source status and links to modules and organisations |
+| [Data Quality](https://ternvane.zhongjiehuang.com/#/quality) | Matching funnel, disclosure heatmap, check timeline, success rate, integrity, task duration, errors and file retention |
+| [System Settings](https://ternvane.zhongjiehuang.com/#/settings) | Schedule, versions, command queue, synchronisation, manual verification and register rollback controls |
 
-Charts must meet the conditions of disclosure, comparability and historical length. When there is no real list for the next day, the change type chart shows No Data. The baseline was not marked as new in its entirety, nor was it filled with zeros or simulated curves.
+Charts depend on the available disclosures, comparable periods and length of the series. Until a second valid register became available, change charts showed `No Data`. The baseline established the starting population. No entries, zeros or simulated trends were added to fill the gap.
 
 ## On-line acceptance
 
 [Test output and time per page](verification.txt) · [Review the script](../ops/verify-baseline.py) · [Interaction testing](../ops/browser-smoke.cjs) · [Chart testing](../ops/chart-smoke.cjs)
 
-- Java test 13 passes all items, with no failures, errors, or skips. Covers ratings and path must-co-exist, cost scales, comparison ranges, name conflicts, missing values, transaction locks, re-entries, shift de-entries, rollback lists, and original cleanup. Preserves last valid data for corrupted, incomplete files.
-- Using the official full CSV, test copies and originals were imported into separate temporary repositories, with a line removed, to verify one-time addition, zero exit and rollback. The two imports total the 285,255  row. Test dates and changes never entered the production repository.
-- After the originals were cleared, the independent recalculation was again adopted. Specify two server addresses to check for HTTPS, and the home page, application home page, script, and overview interface are all HTTP 200.The health interface returns to nodes 1 and 2 respectively, sharing MySQL and a valid list. Both shared Tomcats had pre-warm-up time during the rolling release, and the pre-warmed original applications passed the health check. The document summary has been checked to remove the temporary packages from this release and the old programs that have been replaced.
-- At the time of initial acceptance, the synchronization service of the server 2 is active and enabled. Online manual queuing, repeated synchronization, aggregation and reporting are tested. The server backup timer does not exist and the project backup directory does not exist. The first intelligence and recalculation versions were generated on the same day. The quality page retained an exceptional record for the length of an industry field during the development upstream phase, which has been fixed and successfully re-aggregated.
-- Chrome Completes page-by-page load checks of the 14 modules in the public network. The desktop width is 1440 pixels, and this single switch takes about 0.56–6.89 seconds, the overview 1.56 seconds, the risk 4.83 seconds, and the playback 6.89 seconds. The measurements included web and page rendering, were affected by cache state, and did not include high concurrent stress testing.
-- Web interaction verification includes 393 pixel narrowscreen navigation, light and dark themes, zoom, pan, fullscreen, PNG and CSV downloads, search by name, salary threshold and 5D weighting updates, follow and unfollow, two-company comparison, detail drilling, no snapshot dates. After cleaning the test concerns, there are no remaining concern records in the vault. The dual city and dual SIC screenings result in 38,157 and 10,209 institutions respectively. Multi-industry models have 702 groups, including Unknown.
+- All 13 Java tests passed with no failures, errors or skips. They covered route and rating pairs, cost scaling, comparable periods, name conflicts, missing values, transaction locks, re-entry, duplicate scheduling, register rollback and file retention. Corrupt or incomplete inputs left the last valid snapshot in place.
+- The import test loaded a copy of the official register with one row removed, then the full CSV, into an isolated temporary database. The two imports totalled 285,255 rows. The test confirmed one entry, zero exits and a successful rollback. Test dates and changes stayed out of production.
+- Independent checks passed again after file cleanup. HTTPS requests pinned to each server returned HTTP 200 for the main site, dashboard, script and overview API. Health checks identified nodes 1 and 2, which shared MySQL and one valid register. Existing applications passed health checks after each Tomcat instance warmed up. After verification of the file digests, the temporary packages and superseded applications were removed.
+- At initial acceptance, the synchronisation service on server 2 was active and enabled. Manual queuing, repeat synchronisation, aggregation and reporting passed. The server had no backup timer or project backup directory. The first report and its recalculation ran on the same day. Data Quality retained the original industry field length error after the fix and successful recalculation.
+- Chrome loaded all 14 public modules at a desktop width of 1440 pixels. Page switches took about 0.56–6.89 seconds. The overview took 1.56 seconds, risks 4.83 seconds and replay 6.89 seconds. These timings include network and rendering time and depend on cache state. The run did not measure high concurrency.
+- Interaction checks covered navigation at 393 pixels, both themes, zoom, pan, full screen, PNG and CSV downloads, name search, wage thresholds, five ranking weights, watchlists, two-company comparison, company details and dates without a snapshot. Cleanup left no watchlist entries. Two towns selected 38,157 organisations and two SIC codes selected 10,209. Multi-sector mode returned 702 groups including `Unknown`.
 
 ## On-demand ingestion checks on 14 December 2026
 
@@ -87,6 +87,6 @@ Charts must meet the conditions of disclosure, comparability and historical leng
 2. Daily accounts include new filings only. The prior month was unavailable. Few employers disclosed comparable wages and headcount together. Extracted facts remain queryable after cleanup, but deleted files cannot be reprocessed locally.
 3. Names and locations may change or repeat. Ambiguous records remain unmerged. Matching used public bulk files without a Companies House API key.
 4. Wage estimates prioritise research. They cannot establish vacancies, individual pay, sponsorship willingness or hiring probability. Interactive weights recalculate the selected population while saved ranks retain national defaults.
-5. Both web servers depend on one database. An outage affects both. The owner manages recovery copies and disaster recovery independently.
+5. At acceptance, both web servers depended on one database. An outage would have affected both. The owner manages recovery copies and disaster recovery independently.
 
 [Original test output](verification.txt) · [Chinese notes](verification.zh-CN.txt)

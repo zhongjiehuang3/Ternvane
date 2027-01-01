@@ -1,5 +1,14 @@
 // Keys are English interface text. Never replace user-entered values or HTML.
 const chinese = {
+  "Data sources": "数据来源",
+  "Demand": "企业需求",
+  "Maintenance": "清理和容量监控",
+  "expired": "到期", "compacted": "压缩为摘要", "purged": "过期删除", "cache": "缓存", "temp": "临时文件", "logs": "运行日志",
+  "Published UK vacancies on this employer board. Hiring is not procurement.": "企业公开招聘的英国岗位，独立于采购需求。",
+  "Daily notice changes. Only open tenders with a deadline qualify.": "每日核对公告变更，仅列出有截止日期的开放招标。",
+  "Employer content · check the original posting": "企业发布内容，使用条件见原文",
+  "Open Government Licence v3.0 · third-party rights excluded": "开放政府许可 3.0，第三方权利除外",
+  "UPDATED": "有更新", "FAILED": "失败", "NO_DATA_CHANGE": "无变化",
   "UK Employment Radar": "英国就业雷达",
   "Skip to analysis": "跳至分析",
   "Workspace navigation": "工作区导航",

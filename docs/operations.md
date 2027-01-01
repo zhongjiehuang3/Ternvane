@@ -6,11 +6,11 @@
 
 ## Production topology
 
-- Both Java 21 / Tomcat 11 hosts run the same `ternvane.war`. Server 1 listens locally on 881 and server 2 on 882. Nginx maps the [public domain](https://ternvane.zhongjiehuang.com/) to the local Tomcat context.
-- Both web applications use the `ternvane` schema in the MySQL instance on server 2. The private link listens on 127.0.0.1 port 332. JDBC uses `VERIFY_IDENTITY` and an application-specific CA truststore. Server 1 depends on its forwarding service.
+- All three Java 21 / Tomcat 11 hosts run the same `ternvane.war`. Server 1 listens locally on 881, server 2 on 882 and server 4 on 884. Nginx maps the [public domain](https://ternvane.zhongjiehuang.com/) to the local Tomcat context.
+- All web applications use the `ternvane` schema in the MySQL instance on server 2. The private link listens on `127.0.0.1` port `332`. JDBC uses `VERIFY_IDENTITY` and an application-specific CA truststore. Server 1 depends on its forwarding service.
 - The truststore sits beside `/var/lib/application-cluster/app-config/ternvane.properties`. The web user `ternvane_web` reads application data and writes watchlists and queue entries. The `ternvane_sync` account maintains and migrates this schema only.
 - Server 2 enables `ternvane-sync.timer` at boot. It checks every 30 seconds as `ternvane`. The on-demand `ternvane-sync.service` releases its JVM on completion. The worker runs from `/opt/ternvane/worker` using `/etc/ternvane/worker.properties`.
-- Keep the operator key separate from system credentials, MySQL passwords and the optional Companies House API key. The owner-only file `~/.config/ternvane/operator.key` on the workstation uses mode 0600. Never expose credentials in screenshots, URLs or source control.
+- Keep the operator key separate from system credentials, MySQL passwords and the optional Companies House API key. The owner-only file `~/.config/ternvane/operator.key` on the workstation uses mode `0600`. Never expose credentials in screenshots, URLs or source control.
 
 ### Request routing and index collection
 
@@ -27,14 +27,14 @@ The Nginx configuration includes `/etc/portfolio-apex/*.conf`. Each host owns it
 1. Install the [HTTP configuration](../ops/ternvane-domain-http.conf) under `/etc/portfolio-apex/`. Replace `@PEER@` with the peer IPv4 address. Create `/var/lib/ternvane-acme/.well-known/acme-challenge` on both hosts. Restrict the peer challenge host to its counterpart.
 2. Once both HTTP challenge paths work, run `certbot certonly --webroot -w /var/lib/ternvane-acme --cert-name ternvane.zhongjiehuang.com -d ternvane.zhongjiehuang.com` on each host. A missing local token is requested from the peer.
 3. Install the [HTTPS configuration](../ops/ternvane-domain-https.conf) under `/etc/portfolio-apex/`. Substitute the local connector for `@PORT@`. Check changes with `sudo nginx -t && sudo systemctl reload nginx`.
-4. Install the [renewal hook](../ops/ternvane-reload) at `/etc/letsencrypt/renewal-hooks/deploy/ternvane-reload` with mode 0755. The existing `certbot.timer` renews certificates and reloads Nginx. Verify with `sudo certbot renew --cert-name ternvane.zhongjiehuang.com --dry-run`.
+4. Install the [renewal hook](../ops/ternvane-reload) at `/etc/letsencrypt/renewal-hooks/deploy/ternvane-reload` with mode `0755`. The existing `certbot.timer` renews certificates and reloads Nginx. Verify with `sudo certbot renew --cert-name ternvane.zhongjiehuang.com --dry-run`.
 5. The www hosts include the [legacy redirect](../ops/ternvane-moved.conf) at `/etc/portfolio-monitor/case-studies.d/ternvane-moved.conf`. It strips the `/ternvane` prefix and preserves the remaining path and query. Retain it to avoid serving the application on www.
 
-Set `NODE1_ADDRESS` and `NODE2_ADDRESS` on the workstation. Run [the domain check](../ops/check-domain) for redirects, HTTPS resources, MySQL connectivity and local DNS.
+Set `NODE1_ADDRESS`, `NODE2_ADDRESS` and `NODE4_ADDRESS` on the workstation. Run [the domain check](../ops/check-domain) for redirects, HTTPS resources, MySQL connectivity and local DNS.
 
 ## Routine inspection
 
-Run these checks on server 2. System logs may use the host’s local time zone. Jobs follow Europe/London time and the application stores ISO timestamps in UTC.
+Run these checks on server 2. System logs may use the host’s local time zone. Jobs follow `Europe/London` time and the application stores ISO timestamps in UTC.
 
 ```sh
 sudo systemctl is-active ternvane-sync.timer
@@ -51,7 +51,9 @@ Check that the timer is `active` and `enabled`. When idle the service is `inacti
 
 `/run/ternvane-sync/next` caches only the next UTC timestamp. Java reconstructs it from job records after restart, configuration changes or a missing file. Pending and unfinished work takes priority. A failed queue check falls back to JDBC. If Java repeatedly starts while idle, inspect logs, client settings and CA permissions.
 
-For server 1, use `http://127.0.0.1:881/ternvane/api/health`. Pin each public check to a specific address so that DNS rotation cannot send both checks to one host.
+Use `http://127.0.0.1:881/ternvane/api/health` on server 1 and `http://127.0.0.1:884/ternvane/api/health` on server 4.
+
+The example below pins requests to the addresses of servers 1 and 2. For checks across all three nodes, see [`ops/check-domain`](../ops/check-domain).
 
 ```sh
 for host in "$NODE1_ADDRESS" "$NODE2_ADDRESS"; do
@@ -105,12 +107,43 @@ The repository includes two manual offline tools. Neither runs or ships in produ
 
 ## Provisioning and rolling deployment
 
-Run `./mvnw -q package` to build `target/ternvane.war`. Verify SHA-256 and identify a compatible revision for recovery. Both nodes require Java 21, a Jakarta Servlet 6.1 container and restricted configuration. The data host also needs Bash 5, `javap`, curl and a MySQL client.
+Run `./mvnw -q package` to build `target/ternvane.war`. Verify SHA-256 and identify a compatible revision for recovery. All three nodes require Java 21, a Jakarta Servlet 6.1 container and restricted configuration. The data host also needs Bash 5, `javap`, `curl` and a MySQL client.
 
 1. Use `ops/provision.py` only for a new schema with the expected administrator access, port 332, CA and account directories. The script refuses existing schemas, users and application settings. Enter secrets interactively.
-2. Distribute the web configuration and public truststore securely to both nodes. Set `node.name` to 1 or 2. The root-owned web configuration is readable by the tomcat group. Keep worker settings, client configuration and API credentials on the data host.
+2. Distribute the web configuration and public truststore securely to the three nodes. Set `node.name` to 1, 2 or 4. The root-owned web configuration is readable by the tomcat group. Keep worker settings, client configuration and API credentials on the data host.
 3. Verify DNS, TLS and redirects. Stage the WAR and `ops/release-node` in `/opt/ternvane/stage/`. When migrating a persistent worker, check that the queue and import lock are idle before running `sudo systemctl disable --now ternvane-sync.service`. Run `ops/update-worker` on the data host. It pauses the timer, rejects busy workers and resumes scheduling on exit. After creating tables, `ops/provision.py grants` grants the web user watchlist and queue writes. Run `sync all` for the first baseline.
-4. On server 2 install `ops/ternvane-due` in `/opt/ternvane/ops/` as `root:ternvane`, mode 0750. Use mode 0640 and the same owner and group for `/etc/ternvane/client.cnf` and `/etc/ternvane/mysql-ca.pem`. Verify `VERIFY_IDENTITY`. Install the sync service and timer from `ops/` under `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now ternvane-sync.timer`.
+4. On server 2 install `ops/ternvane-due` in `/opt/ternvane/ops/` as `root:ternvane`, mode `0750`. Use mode `0640` and the same owner and group for `/etc/ternvane/client.cnf` and `/etc/ternvane/mysql-ca.pem`. Verify `VERIFY_IDENTITY`. Install the sync service and timer from `ops/` under `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now ternvane-sync.timer`.
 5. Start on server 2 with `sudo /opt/ternvane/stage/release-node 882 /opt/ternvane/stage "$EXPECTED_SHA256"`. The script checks Nginx, expands the WAR, stages the previous version and restarts shared Tomcat. It checks local and HTTPS health, restores the old application on failure and removes temporary files on success. It preserves Nginx routing.
-6. Verify the home page, health, overview, HTTPS and other applications on port 882 before repeating the process with 881 on server 1. Tomcat can briefly refuse requests during startup. Test each address externally.
+6. Verify the home page, health, overview, HTTPS and other applications on port 882 before repeating the process with 881 on server 1 and then 884 on server 4. Tomcat can briefly refuse requests during startup. Test each address externally.
 7. Remove the staged upload after verification. Rolling back an application does not automatically reverse schema changes.
+
+<a id="demand"></a>
+
+## Demand retention, capacity and release verification
+
+- The existing ingest lock covers demand and maintenance jobs. Store structured fields and short excerpts. Skip raw pages and attachments for these feeds. Failed pagination preserves prior data and marks coverage incomplete. Investigate pagination or location changes after a large board contraction.
+- Deduplicate by source and notice or job identifier. Close on withdrawal, expiry, disappearance from a complete board or revision. Keep open items, remove detail after `demand.detail.days` (90 days closed) and summaries after `demand.summary.days` (365 days closed). Keep monthly counts by category. Reports hold references and counts.
+- Every seven days, remove API cache and recognised temporary files in `.partial` older than seven days. Compact ordinary successful progress over 30 days old without linked files. Keep statuses, errors, provenance, company and financial history, manual decisions, recovery material and compliance records.
+
+### Capacity alerts
+
+Warn below `storage.warning.gib` (default 10 GiB, minimum 1 GiB above the reserve) and mark critical at the download reserve (8 GiB in production). A seven-day free-space trend reaching the reserve within 30 days also triggers warnings. Check the report, quality page and worker logs. Database growth compares estimated data and index allocations 1, 7 and 30 days apart. Other services also affect disk space.
+
+### Coordinated releases
+
+- Wrap the coordinated rollout and checks in the portfolio’s `scripts/record_release.py`. Pass a unique restricted directory on the same filesystem as `TERNVANE_HOLD_PRIOR` to both `update-worker` and `release-node`. Set `TERNVANE_ROOT_SHA256` for a paired static ROOT release. Verify the offline packages, original worker, encrypted dump and node-specific artifacts before switching one node at a time.
+- For each node run `bash verify-node PHASE NODE` on the host and `node ops/verify-release.cjs PHASE NODE ADDRESS` locally for each phase (`before`, `after`, `rollback` if needed). Compare shared routing, privacy and configuration hashes. Check notices, opt-out, default diagnostics, admin access and attribution. Restore the original worker and matching prior web applications per node on rollback and verify again. The added tables are backward compatible. Only clean up this release’s staging area after acceptance and automatic receipts. Keep recovery and check records off-host.
+
+When the paired homepage changes, update the `applications.portfolio.indexSha256` binding in each host’s `entry-formal.json` as part of that switch. Derive the hash from the verified `ROOT.war`. Follow the portfolio guide and run Sumbrim’s `ops/cluster/refresh_portfolio_static.py` against each host’s own `lab_entry.py`. Limit changes to the reviewed portfolio paths. Restart admission, validate Nginx and wait for two fresh healthy observations. Restore both host-specific files on rollback.
+
+## Hiring discovery
+
+The daily `demand` job matches both directories against the full, uniquely identified company index. The `hiring_scan` table stores current hints and one checkpoint per company. Batches favour published links, then company sites, then provider names. A published board must match the publisher and list UK jobs. A verified company can have no matching board. Interrupted work resumes at the next unprocessed company.
+
+The scheduler checks for pending work every ten minutes. Batches use the existing writer lock and yield to scheduled jobs. HTTP 429 stops the batch. Retry temporary failures after 24 hours and unmatched companies after 30 days.
+
+| Setting or command | Effect |
+|---|---|
+| `hiring.batch.seconds` | Sets the time budget per batch. The default is 150 seconds. The current company check can finish after the budget expires. Set it to `0` to disable background batches. |
+| `schedule.demand=off` | Disables daily demand checks and background discovery. |
+| `ops/radar sync explore` | Runs an extra discovery batch manually. |
